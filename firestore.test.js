@@ -225,7 +225,21 @@ test("Invite redemption, connection query alignment, sharing consent, location g
   await assertSucceeds(bobDb.collection("locations").doc(ALICE_UID).get());
   await assertFails(charlieDb.collection("locations").doc(ALICE_UID).get());
 
-  // Alice sends a 5-minute I'm here ping to Bob
+  // Alice sends a configurable 4-hour I'm here ping to Bob; >8h is rejected
+  await assertFails(
+    aliceDb.collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).set({
+      ownerUid: ALICE_UID,
+      viewerUid: BOB_UID,
+      lat: 37.775,
+      lng: -122.419,
+      accuracy: 8,
+      speed: 0,
+      heading: null,
+      battery: 0.85,
+      createdAt: new Date(now - 500),
+      expiresAt: new Date(now + 9 * 60 * 60 * 1000),
+    })
+  );
   await assertSucceeds(
     aliceDb.collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).set({
       ownerUid: ALICE_UID,
@@ -237,9 +251,18 @@ test("Invite redemption, connection query alignment, sharing consent, location g
       heading: null,
       battery: 0.85,
       createdAt: new Date(now - 500),
-      expiresAt: new Date(now + 5 * 60 * 1000),
+      expiresAt: new Date(now + 4 * 60 * 60 * 1000),
     })
   );
+  await assertSucceeds(bobDb.collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).get());
+  await assertFails(charlieDb.collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).get());
+
+  // Expired ping doc remains readable by connected non-blocked viewer (client filters expired pings)
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).update({
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+  });
   await assertSucceeds(bobDb.collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).get());
   await assertFails(charlieDb.collection("pings").doc(`${ALICE_UID}__${BOB_UID}`).get());
 

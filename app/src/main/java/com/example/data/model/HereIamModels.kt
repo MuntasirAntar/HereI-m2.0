@@ -88,6 +88,15 @@ enum class ShareDuration(val label: String, val hours: Int?) {
     EIGHT_HOURS("8 hours", 8)
 }
 
+enum class PingDuration(val label: String, val minutes: Int) {
+    FIVE_MINUTES("5 minutes", 5),
+    FIFTEEN_MINUTES("15 minutes", 15),
+    THIRTY_MINUTES("30 minutes", 30),
+    ONE_HOUR("1 hour", 60),
+    FOUR_HOURS("4 hours", 240),
+    EIGHT_HOURS("8 hours", 480)
+}
+
 enum class AppScreen {
     MAP, CONTACTS, INVITE, SETTINGS, PRIVACY
 }

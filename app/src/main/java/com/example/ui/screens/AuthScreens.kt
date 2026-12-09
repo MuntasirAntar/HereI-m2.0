@@ -59,6 +59,7 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.repository.attemptAutoSignIn
 import com.example.data.repository.onGoogleSignInClicked
+import kotlinx.coroutines.Job
 import com.example.ui.components.BrandPinLogo
 import com.example.ui.components.BrandWordmark
 import com.example.ui.components.GoogleMark
@@ -100,9 +101,10 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var busy by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
@@ -201,6 +203,8 @@ fun AuthScreen(
 
                     Button(
                         onClick = {
+                            autoSignInJob?.cancel()
+                            autoSignInJob = null
                             busy = true
                             errorMessage = ""
                             onGoogleSignInClicked(

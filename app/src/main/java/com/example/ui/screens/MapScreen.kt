@@ -27,12 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -91,16 +93,23 @@ fun MapScreen(
     sheetExpanded: Boolean,
     nowMillis: Long,
     fitVersion: Int,
+    focusVersion: Int,
     locateVersion: Int,
+    zoomInVersion: Int,
+    zoomOutVersion: Int,
+    isVisible: Boolean,
     onSearchChange: (String) -> Unit,
     onOpenContacts: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenInvite: () -> Unit,
     onLocateMe: () -> Unit,
     onFitAll: () -> Unit,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
     onRequestSos: () -> Unit,
     onToggleSheetExpanded: () -> Unit,
     onSetSheetExpanded: (Boolean) -> Unit,
+    onSelectContactOnMap: (String) -> Unit,
     onOpenContactDetail: (String) -> Unit,
     onShareToggle: (CircleContact, Boolean) -> Unit,
     onNavigateScreen: (AppScreen) -> Unit,
@@ -117,7 +126,11 @@ fun MapScreen(
             selectedUid = selectedUid,
             nowMillis = nowMillis,
             fitVersion = fitVersion,
+            focusVersion = focusVersion,
             locateVersion = locateVersion,
+            zoomInVersion = zoomInVersion,
+            zoomOutVersion = zoomOutVersion,
+            isVisible = isVisible,
             onSelectContact = onOpenContactDetail,
             modifier = Modifier.fillMaxSize()
         )
@@ -294,6 +307,30 @@ fun MapScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SmallFloatingActionButton(
+                    onClick = onZoomIn,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("map_zoom_in_fab")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Zoom in")
+                }
+
+                SmallFloatingActionButton(
+                    onClick = onZoomOut,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("map_zoom_out_fab")
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Zoom out")
+                }
+
+                SmallFloatingActionButton(
                     onClick = onLocateMe,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.primary,
@@ -338,17 +375,23 @@ fun MapScreen(
                 }
             }
 
-            // Collapsible "My Loved Ones" Sheet + Nav Bar
+            // Floating "My Loved Ones" card lifted cleanly above the raised center location pin nav bar
             Surface(
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 14.dp,
+                shadowElevation = 12.dp,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+                    .padding(bottom = 10.dp)
                     .animateContentSize()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -465,11 +508,17 @@ fun MapScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(filteredContacts, key = { it.uid }) { contact ->
+                                    val canLocate = (isShareActive(contact.sharingWithMe, nowMillis) && contact.location != null) ||
+                                        (isPingActive(contact.ping, nowMillis) && contact.ping != null)
                                     MapContactRow(
                                         contact = contact,
                                         myPosition = myPosition,
                                         nowMillis = nowMillis,
-                                        onSelect = { onOpenContactDetail(contact.uid) },
+                                        onLocate = {
+                                            if (canLocate) onSelectContactOnMap(contact.uid)
+                                            else onOpenContactDetail(contact.uid)
+                                        },
+                                        onOpenDetail = { onOpenContactDetail(contact.uid) },
                                         onShareToggle = { enabled -> onShareToggle(contact, enabled) }
                                     )
                                 }
@@ -493,6 +542,9 @@ fun MapScreen(
                             ) {
                                 items(filteredContacts, key = { it.uid }) { contact ->
                                     val incoming = isShareActive(contact.sharingWithMe, nowMillis)
+                                    val hasPin = isPingActive(contact.ping, nowMillis) && contact.ping != null
+                                    val canLocate = (incoming && contact.location != null) || hasPin
+                                    val isSelected = selectedUid == contact.uid
                                     val updatedMs = contact.location?.updatedAt?.toDate()?.time
                                     val isLive = incoming && contact.location != null && updatedMs != null && (nowMillis - updatedMs) < 30_000L
                                     val fullName = contact.profile?.displayName?.takeIf { it.isNotBlank() } ?: "Friend"
@@ -501,7 +553,7 @@ fun MapScreen(
                                         incoming && contact.location != null ->
                                             if (isLive) "Online" else formatLastSeen(contact.location.updatedAt, nowMillis).removePrefix("Last seen ")
                                         incoming -> "Waiting"
-                                        isPingActive(contact.ping, nowMillis) -> "Check-in"
+                                        hasPin -> "Check-in"
                                         else -> "Offline"
                                     }
 
@@ -509,8 +561,18 @@ fun MapScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(14.dp))
-                                            .clickable { onOpenContactDetail(contact.uid) }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                                else Color.Transparent
+                                            )
+                                            .clickable {
+                                                if (canLocate && !isSelected) {
+                                                    onSelectContactOnMap(contact.uid)
+                                                } else {
+                                                    onOpenContactDetail(contact.uid)
+                                                }
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
                                             .testTag("loved_one_tile_${contact.uid}")
                                     ) {
                                         Box(contentAlignment = Alignment.BottomEnd) {
@@ -521,14 +583,18 @@ fun MapScreen(
                                         Text(
                                             text = shortName,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = statusText,
+                                            text = if (isSelected) "Tap for info" else statusText,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (isLive) HereIamTheme.extended.liveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = when {
+                                                isSelected -> MaterialTheme.colorScheme.primary
+                                                isLive -> HereIamTheme.extended.liveGreen
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                             maxLines = 1
                                         )
                                     }
@@ -536,14 +602,14 @@ fun MapScreen(
                             }
                         }
                     }
-
-                    BottomNavBar(
-                        currentScreen = AppScreen.MAP,
-                        onSelectScreen = onNavigateScreen,
-                        onCenterPinClick = onLocateMe
-                    )
                 }
             }
+
+            BottomNavBar(
+                currentScreen = AppScreen.MAP,
+                onSelectScreen = onNavigateScreen,
+                onCenterPinClick = onLocateMe
+            )
         }
     }
 }
@@ -553,7 +619,8 @@ private fun MapContactRow(
     contact: CircleContact,
     myPosition: LiveLocation?,
     nowMillis: Long,
-    onSelect: () -> Unit,
+    onLocate: () -> Unit,
+    onOpenDetail: () -> Unit,
     onShareToggle: (Boolean) -> Unit
 ) {
     val incoming = isShareActive(contact.sharingWithMe, nowMillis)
@@ -590,7 +657,7 @@ private fun MapContactRow(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onSelect)
+                    .clickable(onClick = onLocate)
                     .padding(4.dp)
             ) {
                 Box(contentAlignment = Alignment.BottomEnd) {
@@ -615,17 +682,30 @@ private fun MapContactRow(
                 }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "Share mine",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Switch(
-                    checked = sharingMine,
-                    onCheckedChange = { onShareToggle(!sharingMine) },
-                    modifier = Modifier.testTag("sheet_share_switch_${contact.uid}")
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onOpenDetail,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Details for $name",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Share mine",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = sharingMine,
+                        onCheckedChange = { onShareToggle(!sharingMine) },
+                        modifier = Modifier.testTag("sheet_share_switch_${contact.uid}")
+                    )
+                }
             }
         }
     }

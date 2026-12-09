@@ -18,6 +18,7 @@ import com.example.data.model.AppScreen
 import com.example.data.model.CircleContact
 import com.example.data.model.LiveLocation
 import com.example.data.model.PendingIntent
+import com.example.data.model.PingDuration
 import com.example.data.model.SavedPlace
 import com.example.data.model.ShareDuration
 import com.example.data.model.UiState
@@ -102,6 +103,9 @@ class CircleViewModel(
     private val _shareDuration = MutableStateFlow(ShareDuration.UNTIL_OFF)
     val shareDuration: StateFlow<ShareDuration> = _shareDuration.asStateFlow()
 
+    private val _pingDuration = MutableStateFlow(PingDuration.FIVE_MINUTES)
+    val pingDuration: StateFlow<PingDuration> = _pingDuration.asStateFlow()
+
     private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
     val pendingIntent: StateFlow<PendingIntent?> = _pendingIntent.asStateFlow()
 
@@ -117,8 +121,17 @@ class CircleViewModel(
     private val _fitVersion = MutableStateFlow(0)
     val fitVersion: StateFlow<Int> = _fitVersion.asStateFlow()
 
+    private val _focusVersion = MutableStateFlow(0)
+    val focusVersion: StateFlow<Int> = _focusVersion.asStateFlow()
+
     private val _locateVersion = MutableStateFlow(0)
     val locateVersion: StateFlow<Int> = _locateVersion.asStateFlow()
+
+    private val _zoomInVersion = MutableStateFlow(0)
+    val zoomInVersion: StateFlow<Int> = _zoomInVersion.asStateFlow()
+
+    private val _zoomOutVersion = MutableStateFlow(0)
+    val zoomOutVersion: StateFlow<Int> = _zoomOutVersion.asStateFlow()
 
     private val _createdInvite = MutableStateFlow("")
     val createdInvite: StateFlow<String> = _createdInvite.asStateFlow()
@@ -149,6 +162,7 @@ class CircleViewModel(
 
     private var toastJob: Job? = null
     private var locationWatchJob: Job? = null
+    private var localLocationWatchJob: Job? = null
     private var lastSentLocation: LiveLocation? = null
     private var lastSentAtMs: Long = 0L
     private val alertedPlaceKeys = mutableSetOf<String>()
@@ -235,8 +249,8 @@ class CircleViewModel(
                     _myPosition.value = next
                     val prev = lastSentLocation
                     val elapsed = System.currentTimeMillis() - lastSentAtMs
-                    val moved = prev == null || distanceMeters(prev.lat, prev.lng, next.lat, next.lng) >= 10.0
-                    if (prev != null && !moved && elapsed < 5_000L) return@collect
+                    val moved = prev == null || distanceMeters(prev.lat, prev.lng, next.lat, next.lng) >= 2.5
+                    if (prev != null && (!moved || elapsed < 1_500L) && elapsed < 5_000L) return@collect
 
                     lastSentLocation = next
                     lastSentAtMs = System.currentTimeMillis()
@@ -263,6 +277,20 @@ class CircleViewModel(
         _myPosition.value = null
         viewModelScope.launch {
             repository.clearMyLocation()
+        }
+    }
+
+    private fun startLocalLocateWatcher() {
+        if (localLocationWatchJob?.isActive == true) return
+        localLocationWatchJob = viewModelScope.launch {
+            locationProvider.observeLocationUpdates()
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    localLocationWatchJob = null
+                }
+                .collect { next ->
+                    _localPosition.value = next
+                }
         }
     }
 
@@ -347,6 +375,8 @@ class CircleViewModel(
 
     fun selectContactOnMap(uid: String) {
         _selectedUid.value = uid
+        _focusVersion.update { it + 1 }
+        _sheetExpanded.value = false
         _detailUid.value = null
         _screen.value = AppScreen.MAP
     }
@@ -357,6 +387,10 @@ class CircleViewModel(
 
     fun setShareDuration(duration: ShareDuration) {
         _shareDuration.value = duration
+    }
+
+    fun setPingDuration(duration: PingDuration) {
+        _pingDuration.value = duration
     }
 
     fun setSheetExpanded(expanded: Boolean) {
@@ -370,6 +404,14 @@ class CircleViewModel(
     fun fitAllOnMap() {
         _selectedUid.value = null
         _fitVersion.update { it + 1 }
+    }
+
+    fun zoomIn() {
+        _zoomInVersion.update { it + 1 }
+    }
+
+    fun zoomOut() {
+        _zoomOutVersion.update { it + 1 }
     }
 
     fun requestLocateMe() {
@@ -429,6 +471,7 @@ class CircleViewModel(
                         _localPosition.value = position
                         _selectedUid.value = null
                         _locateVersion.update { it + 1 }
+                        startLocalLocateWatcher()
                         showMessage("Map centered on your location. It is only visible to you.")
                     }
                     is PendingIntent.Share -> {
@@ -456,9 +499,10 @@ class CircleViewModel(
                     }
                     is PendingIntent.Ping -> {
                         _myPosition.value = position
-                        repository.sendPing(intent.contactUid, position)
+                        val selectedPingDuration = _pingDuration.value
+                        repository.sendPing(intent.contactUid, position, selectedPingDuration.minutes)
                             .onSuccess {
-                                showMessage("Your one-time \"I'm here\" location was sent. It expires in 5 minutes.")
+                                showMessage("Your \"I'm here\" pin was sent. It stays visible for ${selectedPingDuration.label.lowercase()}.")
                             }
                             .onFailure { showMessage(friendlyError(it)) }
                     }
@@ -618,6 +662,8 @@ class CircleViewModel(
             onBeforeSignOut = {
                 locationWatchJob?.cancel()
                 locationWatchJob = null
+                localLocationWatchJob?.cancel()
+                localLocationWatchJob = null
                 repository.clearMyLocation()
             }
         )
@@ -637,6 +683,8 @@ class CircleViewModel(
                 }
                 locationWatchJob?.cancel()
                 locationWatchJob = null
+                localLocationWatchJob?.cancel()
+                localLocationWatchJob = null
                 repository.deleteAccountData(profile.username).onFailure { err ->
                     showMessage("Account deletion did not finish. ${friendlyError(err)}")
                     return@launch
@@ -657,6 +705,7 @@ class CircleViewModel(
     override fun onCleared() {
         super.onCleared()
         locationWatchJob?.cancel()
+        localLocationWatchJob?.cancel()
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         networkCallback?.let {
             try {

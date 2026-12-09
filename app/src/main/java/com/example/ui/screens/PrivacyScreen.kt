@@ -103,7 +103,7 @@ fun PrivacyScreen(
                 bullets = listOf(
                     "Your profile and connections are stored in Firebase to provide Google Sign-In and your circle.",
                     "One latest location document is stored only while you are actively sharing.",
-                    "Invite codes are single-use and expire after 24 hours. One-time \"I'm here\" pings expire after 5 minutes.",
+                    "Invite codes are single-use and expire after 24 hours. One-time \"I'm here\" pins expire after your chosen duration (5 minutes to 8 hours).",
                     "Saved places, arrival alerts, and theme preferences stay locally on this device."
                 )
             )

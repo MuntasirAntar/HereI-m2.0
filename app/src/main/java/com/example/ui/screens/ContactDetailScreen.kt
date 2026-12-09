@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CircleContact
 import com.example.data.model.LiveLocation
+import com.example.data.model.PingDuration
 import com.example.data.model.ShareDuration
 import com.example.data.model.distanceMeters
 import com.example.data.model.formatDistance
@@ -64,6 +65,7 @@ import com.example.data.model.isPingActive
 import com.example.data.model.isShareActive
 import com.example.ui.components.Avatar
 import com.example.ui.components.DurationSelector
+import com.example.ui.components.PingDurationSelector
 import com.example.ui.components.PresenceDot
 import com.example.ui.components.SkylineSilhouette
 import com.example.ui.theme.BrandBlueSoft
@@ -76,7 +78,9 @@ fun ContactDetailScreen(
     myPosition: LiveLocation?,
     nowMillis: Long,
     shareDuration: ShareDuration,
+    pingDuration: PingDuration,
     onDurationChange: (ShareDuration) -> Unit,
+    onPingDurationChange: (PingDuration) -> Unit,
     onBack: () -> Unit,
     onShareToggle: (Boolean) -> Unit,
     onPing: () -> Unit,
@@ -342,24 +346,41 @@ fun ContactDetailScreen(
                     }
                 }
 
-                // Duration row
+                // Duration rows
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "Share duration",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        DurationSelector(duration = shareDuration, onSelect = onDurationChange)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Share duration",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            DurationSelector(duration = shareDuration, onSelect = onDurationChange)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Pin share duration",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            PingDurationSelector(duration = pingDuration, onSelect = onPingDurationChange)
+                        }
                     }
                 }
 
@@ -423,7 +444,7 @@ fun ContactDetailScreen(
                     ) {
                         Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("I'm Here Ping", fontWeight = FontWeight.Bold)
+                        Text("I'm Here Pin", fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(

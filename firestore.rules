@@ -177,7 +177,7 @@ service cloud.firestore {
         && data.createdAt <= request.time
         && data.expiresAt is timestamp
         && data.expiresAt > request.time
-        && data.expiresAt <= request.time + duration.value(5, 'm');
+        && data.expiresAt <= request.time + duration.value(8, 'h');
     }
 
     match /users/{uid} {
@@ -430,7 +430,6 @@ service cloud.firestore {
               existing().ownerUid == request.auth.uid
               || (
                 existing().viewerUid == request.auth.uid
-                && existing().expiresAt > request.time
                 && isConnected(existing().ownerUid, request.auth.uid)
                 && !hasBlock(existing().ownerUid, request.auth.uid)
               )

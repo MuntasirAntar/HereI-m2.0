@@ -77,6 +77,7 @@ import com.example.R
 import com.example.data.model.AppScreen
 import com.example.data.model.CircleContact
 import com.example.data.model.PendingIntent
+import com.example.data.model.PingDuration
 import com.example.data.model.ShareDuration
 import com.example.data.model.UserProfile
 import com.example.ui.theme.BrandBlue
@@ -252,92 +253,97 @@ fun BottomNavBar(
     onCenterPinClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(66.dp)
-                    .padding(horizontal = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    NavBarTab(
-                        label = stringResource(R.string.nav_home),
-                        selected = currentScreen == AppScreen.MAP,
-                        selectedIcon = Icons.Filled.Home,
-                        unselectedIcon = Icons.Outlined.Home,
-                        testTag = "nav_home_button",
-                        onClick = { onSelectScreen(AppScreen.MAP) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    NavBarTab(
-                        label = stringResource(R.string.nav_invite),
-                        selected = currentScreen == AppScreen.INVITE,
-                        selectedIcon = Icons.Filled.PersonAdd,
-                        unselectedIcon = Icons.Outlined.PersonAdd,
-                        testTag = "nav_invite_button",
-                        onClick = { onSelectScreen(AppScreen.INVITE) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    NavBarTab(
-                        label = stringResource(R.string.nav_friends),
-                        selected = currentScreen == AppScreen.CONTACTS,
-                        selectedIcon = Icons.Filled.People,
-                        unselectedIcon = Icons.Outlined.People,
-                        testTag = "nav_friends_button",
-                        onClick = { onSelectScreen(AppScreen.CONTACTS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    NavBarTab(
-                        label = stringResource(R.string.nav_profile),
-                        selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.PRIVACY,
-                        selectedIcon = Icons.Filled.Person,
-                        unselectedIcon = Icons.Outlined.Person,
-                        testTag = "nav_profile_button",
-                        onClick = { onSelectScreen(AppScreen.SETTINGS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Raised center blue pin button
+    Box(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp)
+        ) {
+            Column(modifier = Modifier.navigationBarsPadding()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = (-14).dp)
-                        .size(56.dp)
-                        .shadow(10.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(BrandBlueBright, BrandBlueDeep)
-                            )
-                        )
-                        .border(3.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                        .clickable(onClick = onCenterPinClick)
-                        .testTag("nav_center_pin_button")
-                        .semantics {
-                            contentDescription = if (currentScreen == AppScreen.MAP) "Center on my location" else "Open live map"
-                        },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(66.dp)
+                        .padding(horizontal = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        NavBarTab(
+                            label = stringResource(R.string.nav_home),
+                            selected = currentScreen == AppScreen.MAP,
+                            selectedIcon = Icons.Filled.Home,
+                            unselectedIcon = Icons.Outlined.Home,
+                            testTag = "nav_home_button",
+                            onClick = { onSelectScreen(AppScreen.MAP) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        NavBarTab(
+                            label = stringResource(R.string.nav_invite),
+                            selected = currentScreen == AppScreen.INVITE,
+                            selectedIcon = Icons.Filled.PersonAdd,
+                            unselectedIcon = Icons.Outlined.PersonAdd,
+                            testTag = "nav_invite_button",
+                            onClick = { onSelectScreen(AppScreen.INVITE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        NavBarTab(
+                            label = stringResource(R.string.nav_friends),
+                            selected = currentScreen == AppScreen.CONTACTS,
+                            selectedIcon = Icons.Filled.People,
+                            unselectedIcon = Icons.Outlined.People,
+                            testTag = "nav_friends_button",
+                            onClick = { onSelectScreen(AppScreen.CONTACTS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        NavBarTab(
+                            label = stringResource(R.string.nav_profile),
+                            selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.PRIVACY,
+                            selectedIcon = Icons.Filled.Person,
+                            unselectedIcon = Icons.Outlined.Person,
+                            testTag = "nav_profile_button",
+                            onClick = { onSelectScreen(AppScreen.SETTINGS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
+        }
+
+        // Raised center blue pin button rendered outside Surface so its top is never clipped
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(56.dp)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(BrandBlueBright, BrandBlueDeep)
+                    )
+                )
+                .border(3.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                .clickable(onClick = onCenterPinClick)
+                .testTag("nav_center_pin_button")
+                .semantics {
+                    contentDescription = if (currentScreen == AppScreen.MAP) "Center on my location" else "Open live map"
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.LocationOn,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
@@ -430,10 +436,62 @@ fun DurationSelector(
 }
 
 @Composable
+fun PingDurationSelector(
+    duration: PingDuration,
+    onSelect: (PingDuration) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = true }
+                .testTag("ping_duration_selector")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = duration.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Choose pin share time",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PingDuration.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ConsentModal(
     pendingIntent: PendingIntent,
     contacts: List<CircleContact>,
     shareDuration: ShareDuration,
+    pingDuration: PingDuration,
+    onShareDurationChange: (ShareDuration) -> Unit,
+    onPingDurationChange: (PingDuration) -> Unit,
     busy: Boolean,
     onDismiss: () -> Unit,
     onContinue: () -> Unit
@@ -452,7 +510,7 @@ fun ConsentModal(
     }
     val title = when (pendingIntent) {
         is PendingIntent.Share -> "Share with $contactName?"
-        is PendingIntent.Ping -> "Send a one-time location?"
+        is PendingIntent.Ping -> "Share your pin with $contactName?"
         is PendingIntent.Locate -> "Show your location on this map?"
         is PendingIntent.Sos -> "Share your location with your circle?"
     }
@@ -465,7 +523,7 @@ fun ConsentModal(
             }
             "Only this person will see your live location$durSuffix. Your location is requested only after you continue."
         }
-        is PendingIntent.Ping -> "Your current location will be sent only to this contact as a one-time check-in. The ping expires in 5 minutes."
+        is PendingIntent.Ping -> "Your current pin will be sent only to $contactName and will stay visible for ${pingDuration.label.lowercase()}."
         is PendingIntent.Locate -> "Your current location will be used to center the map and will stay on this device. It will not be uploaded or shared."
         is PendingIntent.Sos -> "This sends your live location to every person in your circle for one hour. SOS will be highlighted for them. Continue only if it is safe to do so."
     }
@@ -475,7 +533,7 @@ fun ConsentModal(
         "Device location permission is requested after you tap Continue. You can still stop sharing at any time."
     }
     val confirmLabel = when (pendingIntent) {
-        is PendingIntent.Ping -> "Send I'm here"
+        is PendingIntent.Ping -> "Send pin"
         is PendingIntent.Sos -> "Confirm SOS"
         is PendingIntent.Locate -> "Show my location"
         is PendingIntent.Share -> "Continue & allow location"
@@ -520,6 +578,33 @@ fun ConsentModal(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (pendingIntent is PendingIntent.Share) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Share for",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        DurationSelector(duration = shareDuration, onSelect = onShareDurationChange)
+                    }
+                } else if (pendingIntent is PendingIntent.Ping) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Pin visible for",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        PingDurationSelector(duration = pingDuration, onSelect = onPingDurationChange)
+                    }
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(14.dp)

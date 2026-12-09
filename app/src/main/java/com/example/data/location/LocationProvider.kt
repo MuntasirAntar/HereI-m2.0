@@ -71,9 +71,17 @@ class LocationProvider(private val context: Context) {
             return@callbackFlow
         }
 
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_500L)
-            .setMinUpdateIntervalMillis(1_000L)
-            .setMaxUpdateDelayMillis(5_000L)
+        fusedClient.lastLocation.addOnSuccessListener { last ->
+            if (last != null) {
+                trySend(last.toLiveLocation(readBatteryFraction()))
+            }
+        }
+
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
+            .setMinUpdateIntervalMillis(500L)
+            .setMaxUpdateDelayMillis(1_500L)
+            .setMinUpdateDistanceMeters(1.0f)
+            .setWaitForAccurateLocation(false)
             .build()
 
         val callback = object : LocationCallback() {

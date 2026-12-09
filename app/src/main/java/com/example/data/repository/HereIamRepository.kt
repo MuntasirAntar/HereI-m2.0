@@ -27,6 +27,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -182,12 +183,33 @@ class HereIamRepository(
                 emit(null)
             }
 
-        val locationAndTrailFlow: Flow<Pair<LiveLocation?, List<GeoPointPair>>> =
+        val shouldListenLocationFlow: Flow<Boolean> =
             combine(profileFlow, inboundShareFlow) { contactProfile, inboundShare ->
-                val paused = contactProfile?.sharingPaused != false
-                isShareActive(inboundShare) && !paused
+                contactProfile to inboundShare
             }
+                .flatMapLatest { (contactProfile, inboundShare) ->
+                    val paused = contactProfile?.sharingPaused != false
+                    val activeNow = isShareActive(inboundShare) && !paused
+                    if (!activeNow) {
+                        flowOf(false)
+                    } else {
+                        val expiryMs = inboundShare?.expiresAt?.toDate()?.time
+                        if (expiryMs == null) {
+                            flowOf(true)
+                        } else {
+                            flow {
+                                emit(true)
+                                val waitMs = (expiryMs - System.currentTimeMillis() - 1_500L).coerceAtLeast(0L)
+                                if (waitMs > 0L) delay(waitMs)
+                                emit(false)
+                            }
+                        }
+                    }
+                }
                 .distinctUntilChanged()
+
+        val locationAndTrailFlow: Flow<Pair<LiveLocation?, List<GeoPointPair>>> =
+            shouldListenLocationFlow
                 .flatMapLatest { shouldListen ->
                     if (!shouldListen) {
                         flowOf(null to emptyList())
@@ -465,13 +487,18 @@ class HereIamRepository(
         }
     }
 
-    suspend fun sendPing(viewerUid: String, location: LiveLocation): Result<Unit> {
+    suspend fun sendPing(
+        viewerUid: String,
+        location: LiveLocation,
+        durationMinutes: Int = 5
+    ): Result<Unit> {
         var path = "pings"
         return try {
             val uid = requireUserId()
             val ref = db.collection("pings").document(sharingId(uid, viewerUid))
             path = ref.path
-            val expiresAt = Timestamp(Date(System.currentTimeMillis() + 5L * 60_000L - 10_000L))
+            val safeMinutes = durationMinutes.coerceIn(1, 480)
+            val expiresAt = Timestamp(Date(System.currentTimeMillis() + safeMinutes * 60_000L - 10_000L))
             ref.set(
                 mapOf(
                     "ownerUid" to uid,

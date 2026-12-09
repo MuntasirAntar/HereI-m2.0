@@ -54,12 +54,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CircleContact
+import com.example.data.model.PingDuration
 import com.example.data.model.ShareDuration
 import com.example.data.model.UiState
 import com.example.data.model.formatLastSeen
 import com.example.data.model.isShareActive
 import com.example.ui.components.Avatar
 import com.example.ui.components.DurationSelector
+import com.example.ui.components.PingDurationSelector
 import com.example.ui.theme.BrandBlueSoft
 import com.example.ui.theme.HereIamTheme
 import kotlin.math.roundToInt
@@ -69,7 +71,9 @@ fun ContactsScreen(
     contactsState: UiState<List<CircleContact>>,
     nowMillis: Long,
     shareDuration: ShareDuration,
+    pingDuration: PingDuration,
     onDurationChange: (ShareDuration) -> Unit,
+    onPingDurationChange: (PingDuration) -> Unit,
     onInviteClick: () -> Unit,
     onShareToggle: (CircleContact, Boolean) -> Unit,
     onPing: (CircleContact) -> Unit,
@@ -227,7 +231,9 @@ fun ContactsScreen(
                             contact = contact,
                             nowMillis = nowMillis,
                             duration = shareDuration,
+                            pingDuration = pingDuration,
                             onDurationChange = onDurationChange,
+                            onPingDurationChange = onPingDurationChange,
                             onShareToggle = { enabled -> onShareToggle(contact, enabled) },
                             onPing = { onPing(contact) },
                             onOpenDetail = { onOpenDetail(contact) },
@@ -247,7 +253,9 @@ private fun ContactCard(
     contact: CircleContact,
     nowMillis: Long,
     duration: ShareDuration,
+    pingDuration: PingDuration,
     onDurationChange: (ShareDuration) -> Unit,
+    onPingDurationChange: (PingDuration) -> Unit,
     onShareToggle: (Boolean) -> Unit,
     onPing: () -> Unit,
     onOpenDetail: () -> Unit,
@@ -467,6 +475,19 @@ private fun ContactCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 DurationSelector(duration = duration, onSelect = onDurationChange)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Pin share duration",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PingDurationSelector(duration = pingDuration, onSelect = onPingDurationChange)
             }
 
             Row(

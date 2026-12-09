@@ -55,11 +55,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.LiveLocation
+import com.example.data.model.PingDuration
 import com.example.data.model.SavedPlace
 import com.example.data.model.ShareDuration
 import com.example.data.model.UserProfile
 import com.example.ui.components.Avatar
 import com.example.ui.components.DurationSelector
+import com.example.ui.components.PingDurationSelector
 import com.example.ui.theme.HereIamTheme
 
 @Composable
@@ -67,6 +69,7 @@ fun SettingsScreen(
     profile: UserProfile,
     activeOutgoingCount: Int,
     shareDuration: ShareDuration,
+    pingDuration: PingDuration,
     arrivalAlerts: Boolean,
     savedPlaces: List<SavedPlace>,
     currentPosition: LiveLocation?,
@@ -75,6 +78,7 @@ fun SettingsScreen(
     onUpdateDisplayName: (String, () -> Unit) -> Unit,
     onTogglePauseSharing: () -> Unit,
     onDurationChange: (ShareDuration) -> Unit,
+    onPingDurationChange: (PingDuration) -> Unit,
     onOpenPrivacy: () -> Unit,
     onToggleArrivalAlerts: () -> Unit,
     onAddSavedPlace: (String, String, String, () -> Unit) -> Unit,
@@ -232,6 +236,26 @@ fun SettingsScreen(
                         )
                     }
                     DurationSelector(duration = shareDuration, onSelect = onDurationChange)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Pin share duration",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "How long a one-time \"I'm here\" pin stays visible.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PingDurationSelector(duration = pingDuration, onSelect = onPingDurationChange)
                 }
 
                 Surface(

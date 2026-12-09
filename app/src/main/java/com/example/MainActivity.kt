@@ -150,12 +150,16 @@ private fun AuthenticatedAppShell(
     val selectedUid by viewModel.selectedUid.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val shareDuration by viewModel.shareDuration.collectAsStateWithLifecycle()
+    val pingDuration by viewModel.pingDuration.collectAsStateWithLifecycle()
     val pendingIntent by viewModel.pendingIntent.collectAsStateWithLifecycle()
     val myPosition by viewModel.myPosition.collectAsStateWithLifecycle()
     val localPosition by viewModel.localPosition.collectAsStateWithLifecycle()
     val sheetExpanded by viewModel.sheetExpanded.collectAsStateWithLifecycle()
     val fitVersion by viewModel.fitVersion.collectAsStateWithLifecycle()
+    val focusVersion by viewModel.focusVersion.collectAsStateWithLifecycle()
     val locateVersion by viewModel.locateVersion.collectAsStateWithLifecycle()
+    val zoomInVersion by viewModel.zoomInVersion.collectAsStateWithLifecycle()
+    val zoomOutVersion by viewModel.zoomOutVersion.collectAsStateWithLifecycle()
     val createdInvite by viewModel.createdInvite.collectAsStateWithLifecycle()
     val joinCode by viewModel.joinCode.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
@@ -272,50 +276,72 @@ private fun AuthenticatedAppShell(
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
+                    val isMapVisible = detailContact == null && screen == AppScreen.MAP
+
+                    MapScreen(
+                        contactsState = contactsState,
+                        filteredContacts = filteredContacts,
+                        allContacts = allContacts,
+                        myPosition = myPosition,
+                        localPosition = localPosition,
+                        effectiveSharingCount = activeOutgoingCount,
+                        selectedUid = selectedUid,
+                        searchQuery = searchQuery,
+                        arrivalAlertsEnabled = arrivalAlerts,
+                        sheetExpanded = sheetExpanded,
+                        nowMillis = nowMillis,
+                        fitVersion = fitVersion,
+                        focusVersion = focusVersion,
+                        locateVersion = locateVersion,
+                        zoomInVersion = zoomInVersion,
+                        zoomOutVersion = zoomOutVersion,
+                        isVisible = isMapVisible,
+                        onSearchChange = viewModel::updateSearchQuery,
+                        onOpenContacts = { viewModel.setScreen(AppScreen.CONTACTS) },
+                        onOpenSettings = { viewModel.setScreen(AppScreen.SETTINGS) },
+                        onOpenInvite = { viewModel.setScreen(AppScreen.INVITE) },
+                        onLocateMe = viewModel::requestLocateMe,
+                        onFitAll = viewModel::fitAllOnMap,
+                        onZoomIn = viewModel::zoomIn,
+                        onZoomOut = viewModel::zoomOut,
+                        onRequestSos = viewModel::requestSos,
+                        onToggleSheetExpanded = viewModel::toggleSheetExpanded,
+                        onSetSheetExpanded = viewModel::setSheetExpanded,
+                        onSelectContactOnMap = viewModel::selectContactOnMap,
+                        onOpenContactDetail = viewModel::openContactDetail,
+                        onShareToggle = viewModel::requestShareToggle,
+                        onNavigateScreen = viewModel::setScreen
+                    )
+
                     if (detailContact != null) {
-                        ContactDetailScreen(
-                            contact = detailContact,
-                            myPosition = myPosition,
-                            nowMillis = nowMillis,
-                            shareDuration = shareDuration,
-                            onDurationChange = viewModel::setShareDuration,
-                            onBack = viewModel::closeContactDetail,
-                            onShareToggle = { enabled -> viewModel.requestShareToggle(detailContact, enabled) },
-                            onPing = { viewModel.requestPing(detailContact) },
-                            onViewOnMap = { viewModel.selectContactOnMap(detailContact.uid) },
-                            onRemove = { viewModel.removeOrBlockContact(detailContact, shouldBlock = false) },
-                            onBlock = { viewModel.removeOrBlockContact(detailContact, shouldBlock = true) }
-                        )
-                    } else if (screen == AppScreen.MAP) {
-                        MapScreen(
-                            contactsState = contactsState,
-                            filteredContacts = filteredContacts,
-                            allContacts = allContacts,
-                            myPosition = myPosition,
-                            localPosition = localPosition,
-                            effectiveSharingCount = activeOutgoingCount,
-                            selectedUid = selectedUid,
-                            searchQuery = searchQuery,
-                            arrivalAlertsEnabled = arrivalAlerts,
-                            sheetExpanded = sheetExpanded,
-                            nowMillis = nowMillis,
-                            fitVersion = fitVersion,
-                            locateVersion = locateVersion,
-                            onSearchChange = viewModel::updateSearchQuery,
-                            onOpenContacts = { viewModel.setScreen(AppScreen.CONTACTS) },
-                            onOpenSettings = { viewModel.setScreen(AppScreen.SETTINGS) },
-                            onOpenInvite = { viewModel.setScreen(AppScreen.INVITE) },
-                            onLocateMe = viewModel::requestLocateMe,
-                            onFitAll = viewModel::fitAllOnMap,
-                            onRequestSos = viewModel::requestSos,
-                            onToggleSheetExpanded = viewModel::toggleSheetExpanded,
-                            onSetSheetExpanded = viewModel::setSheetExpanded,
-                            onOpenContactDetail = viewModel::openContactDetail,
-                            onShareToggle = viewModel::requestShareToggle,
-                            onNavigateScreen = viewModel::setScreen
-                        )
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            ContactDetailScreen(
+                                contact = detailContact,
+                                myPosition = myPosition,
+                                nowMillis = nowMillis,
+                                shareDuration = shareDuration,
+                                pingDuration = pingDuration,
+                                onDurationChange = viewModel::setShareDuration,
+                                onPingDurationChange = viewModel::setPingDuration,
+                                onBack = viewModel::closeContactDetail,
+                                onShareToggle = { enabled -> viewModel.requestShareToggle(detailContact, enabled) },
+                                onPing = { viewModel.requestPing(detailContact) },
+                                onViewOnMap = { viewModel.selectContactOnMap(detailContact.uid) },
+                                onRemove = { viewModel.removeOrBlockContact(detailContact, shouldBlock = false) },
+                                onBlock = { viewModel.removeOrBlockContact(detailContact, shouldBlock = true) }
+                            )
+                        }
+                    } else if (screen != AppScreen.MAP) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize()
+                            ) {
                             ContentTopHeader(
                                 screen = screen,
                                 effectiveSharingCount = activeOutgoingCount,
@@ -338,7 +364,9 @@ private fun AuthenticatedAppShell(
                                         contactsState = contactsState,
                                         nowMillis = nowMillis,
                                         shareDuration = shareDuration,
+                                        pingDuration = pingDuration,
                                         onDurationChange = viewModel::setShareDuration,
+                                        onPingDurationChange = viewModel::setPingDuration,
                                         onInviteClick = { viewModel.setScreen(AppScreen.INVITE) },
                                         onShareToggle = viewModel::requestShareToggle,
                                         onPing = viewModel::requestPing,
@@ -359,6 +387,7 @@ private fun AuthenticatedAppShell(
                                         profile = profile,
                                         activeOutgoingCount = activeOutgoingCount,
                                         shareDuration = shareDuration,
+                                        pingDuration = pingDuration,
                                         arrivalAlerts = arrivalAlerts,
                                         savedPlaces = savedPlaces,
                                         currentPosition = myPosition ?: localPosition,
@@ -367,6 +396,7 @@ private fun AuthenticatedAppShell(
                                         onUpdateDisplayName = viewModel::updateDisplayName,
                                         onTogglePauseSharing = viewModel::togglePauseSharing,
                                         onDurationChange = viewModel::setShareDuration,
+                                        onPingDurationChange = viewModel::setPingDuration,
                                         onOpenPrivacy = { viewModel.setScreen(AppScreen.PRIVACY) },
                                         onToggleArrivalAlerts = ::handleToggleArrivalAlerts,
                                         onAddSavedPlace = viewModel::addSavedPlace,
@@ -385,6 +415,7 @@ private fun AuthenticatedAppShell(
                                 onSelectScreen = viewModel::setScreen,
                                 onCenterPinClick = { viewModel.setScreen(AppScreen.MAP) }
                             )
+                            }
                         }
                     }
 
@@ -414,6 +445,9 @@ private fun AuthenticatedAppShell(
                             pendingIntent = intent,
                             contacts = allContacts,
                             shareDuration = shareDuration,
+                            pingDuration = pingDuration,
+                            onShareDurationChange = viewModel::setShareDuration,
+                            onPingDurationChange = viewModel::setPingDuration,
                             busy = busy,
                             onDismiss = viewModel::dismissPendingIntent,
                             onContinue = ::handleContinueConsent
