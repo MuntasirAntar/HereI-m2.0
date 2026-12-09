@@ -36,14 +36,17 @@ import {
   type Unsubscribe
 } from "firebase/firestore";
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Bell, Check, Home, KeyRound, LocateFixed,
-  LockKeyhole, LogOut, MapPin, Moon, Navigation, Plus, Search, Settings, Shield,
-  Siren, Sun, Users, X
+  AlertTriangle, ArrowLeft, ArrowRight, AtSign, Bell, Check, Eye, EyeOff, Heart, Home, KeyRound,
+  Layers, LocateFixed, Lock, LockKeyhole, LogOut, Mail, MapPin, Menu, Moon, MoreVertical,
+  Navigation, Plus, Search, Settings, Shield, Siren, Sun, User as UserIcon, UserPlus, Users, X
 } from "lucide-react";
 import L from "leaflet";
 import {
   CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap
 } from "react-leaflet";
+import {
+  AuthBottomWave, BrandPinLogo, SkylineSilhouette, WelcomeMapIllustration
+} from "./components/BrandVisuals";
 import { auth, db, isFirebaseConfigured } from "./firebase";
 import {
   blockId, connectionId, distanceMeters, formatDistance, formatLastSeen, isShareActive,
@@ -53,6 +56,7 @@ import {
 } from "./types";
 
 type AuthMode = "login" | "signup";
+type AuthStep = "welcome" | "form";
 type DurationOption = "until-off" | "1-hour" | "8-hours";
 type PendingIntent =
   | { kind: "share"; contactUid: string }
@@ -65,12 +69,41 @@ interface BeforeInstallPrompt extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-const CONTACT_MARKER = L.divIcon({
-  className: "contact-marker-shell",
-  html: '<span class="contact-marker-dot"></span>',
-  iconSize: [20, 20],
-  iconAnchor: [10, 10]
+const YOU_PULSE_ICON = L.divIcon({
+  className: "avatar-marker-shell",
+  html: '<div class="you-pulse-halo"><span class="you-pulse-core"></span></div>',
+  iconSize: [0, 0],
+  iconAnchor: [0, 0]
 });
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function BrandWordmark({ light = false }: { light?: boolean }) {
+  return (
+    <span className={`brand-wordmark ${light ? "brand-wordmark-light" : ""}`}>
+      <span className="brand-wordmark-here">Here</span>
+      <span className="brand-wordmark-iam">I&apos;am</span>
+    </span>
+  );
+}
+
+function GoogleMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.46H12v4.65h6.46a5.53 5.53 0 0 1-2.4 3.63v3.01h3.88c2.27-2.09 3.56-5.17 3.56-8.83Z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.9l-3.88-3.01c-1.08.72-2.46 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.95H1.26v3.1A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.27 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.37-2.29v-3.1H1.26A12 12 0 0 0 0 12c0 1.94.46 3.77 1.26 5.39l4.01-3.1Z" />
+      <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.26 6.61l4.01 3.1c.95-2.84 3.6-4.95 6.73-4.95Z" />
+    </svg>
+  );
+}
 
 function friendlyError(error: unknown): string {
   const code = typeof error === "object" && error && "code" in error
@@ -118,13 +151,13 @@ function locationErrorMessage(error: unknown): string {
 
 function Avatar({ profile, size = "normal" }: {
   profile: Pick<UserProfile, "displayName" | "photoURL"> | null;
-  size?: "small" | "normal" | "large";
+  size?: "small" | "medium" | "normal" | "large" | "hero";
 }) {
   const name = profile?.displayName || "Friend";
   return (
     <span className={`avatar avatar-${size}`} aria-label={`${name}'s avatar`}>
       {profile?.photoURL
-        ? <img src={profile.photoURL} alt="" referrerPolicy="no-referrer" />
+        ? <img src={profile.photoURL} alt={name} referrerPolicy="no-referrer" />
         : name.trim().charAt(0).toUpperCase()}
     </span>
   );
@@ -226,23 +259,43 @@ function AnimatedContactMarker({ contact, now, distance, onSelect }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location?.lat, location?.lng]);
 
-  if (!position || !contact.profile) return null;
+  const displayName = contact.profile?.displayName || "Friend";
+  const shortName = displayName.trim().split(/\s+/)[0] || displayName;
+  const photo = contact.profile?.photoURL && contact.profile.photoURL.startsWith("https://")
+    ? contact.profile.photoURL
+    : null;
+  const isSos = Boolean(contact.sharingWithMe?.sos);
   const isLive = now - timestampFrom(location?.updatedAt ?? null) < 30_000;
+
+  const markerIcon = useMemo(() => {
+    const safeName = escapeHtml(shortName);
+    const safeInitial = escapeHtml(displayName.trim().charAt(0).toUpperCase() || "F");
+    const avatarBody = photo
+      ? `<img src="${escapeHtml(photo)}" alt="${safeName}" referrerpolicy="no-referrer" />`
+      : safeInitial;
+    const labelText = isSos ? `${safeName} · SOS` : safeName;
+    return L.divIcon({
+      className: "avatar-marker-shell",
+      html: `<div class="avatar-pin-marker"><span class="avatar-pin-ring ${isSos ? "avatar-pin-ring-sos" : ""}">${avatarBody}</span><span class="avatar-pin-name">${labelText}</span></div>`,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0]
+    });
+  }, [shortName, displayName, photo, isSos]);
+
+  if (!position || !contact.profile) return null;
 
   return (
     <Marker
       position={position}
-      icon={CONTACT_MARKER}
+      icon={markerIcon}
       eventHandlers={{ click: onSelect }}
     >
-      <Tooltip permanent direction="bottom" offset={[0, 15]} className="person-tooltip">
+      <Tooltip direction="top" offset={[0, -34]} className="person-tooltip">
         <span className="tooltip-inner">
-          <Avatar profile={contact.profile} size="small" />
           <span>
-            <strong>{contact.profile.displayName}</strong>
-            <small>{contact.sharingWithMe?.sos ? "SOS · " : ""}{isLive ? "Live" : formatLastSeen(location?.updatedAt ?? null)}</small>
+            {displayName} · {isLive ? "Live" : formatLastSeen(location?.updatedAt ?? null)}
+            {distance ? ` · ${distance}` : ""}
           </span>
-          {distance && <em>{distance}</em>}
         </span>
       </Tooltip>
     </Marker>
@@ -278,15 +331,13 @@ function LiveMap({ contacts, myPosition, myPositionIsShared, selectedUid, now, f
       />
       <MapCamera contacts={contacts} myPosition={myPosition} selectedUid={selectedUid} fitVersion={fitVersion} locateVersion={locateVersion} now={now} />
       {myPosition && (
-        <CircleMarker
-          center={[myPosition.lat, myPosition.lng]}
-          radius={9}
-          pathOptions={{ color: "#fff", weight: 4, fillColor: "#0876ff", fillOpacity: 1 }}
-        >
-          <Tooltip permanent direction="bottom" offset={[0, 14]} className="person-tooltip">
-            <span className="tooltip-inner"><span className="you-dot" /><strong>You</strong><small>{myPositionIsShared ? "Sharing location" : "Only visible to you"}</small></span>
+        <Marker position={[myPosition.lat, myPosition.lng]} icon={YOU_PULSE_ICON}>
+          <Tooltip direction="top" offset={[0, -16]} className="person-tooltip">
+            <span className="tooltip-inner">
+              You · {myPositionIsShared ? "Sharing location" : "Only visible to you"}
+            </span>
           </Tooltip>
-        </CircleMarker>
+        </Marker>
       )}
       {positions.map((contact) => {
         const distance = myPosition && contact.location
@@ -299,7 +350,7 @@ function LiveMap({ contacts, myPosition, myPositionIsShared, selectedUid, now, f
               <Polyline
                 key={`${contact.uid}-trail-${index}`}
                 positions={[trail[index], point]}
-                pathOptions={{ color: "#1978f4", opacity: 0.12 + ((index + 1) / trail.length) * 0.6, weight: 4, lineCap: "round" }}
+                pathOptions={{ color: "#0b6ef6", opacity: 0.16 + ((index + 1) / trail.length) * 0.65, weight: 4, lineCap: "round" }}
               />
             ))}
             <AnimatedContactMarker
@@ -316,10 +367,10 @@ function LiveMap({ contacts, myPosition, myPositionIsShared, selectedUid, now, f
           key={`${contact.uid}-ping`}
           center={[contact.ping!.lat, contact.ping!.lng]}
           radius={14}
-          pathOptions={{ color: "#fff", weight: 3, fillColor: "#f49a31", fillOpacity: 0.9 }}
+          pathOptions={{ color: "#fff", weight: 3, fillColor: "#f49a31", fillOpacity: 0.92 }}
         >
           <Tooltip permanent direction="top" className="person-tooltip">
-            <span className="tooltip-inner"><MapPin size={14} /><strong>{contact.profile?.displayName || "Friend"} · I'm here</strong></span>
+            <span className="tooltip-inner"><MapPin size={14} /><span>{contact.profile?.displayName || "Friend"} · I&apos;m here</span></span>
           </Tooltip>
         </CircleMarker>
       ))}
@@ -336,57 +387,209 @@ function AuthPage({ mode, setMode, onLogin, onSignup, onGoogle, busy, error }: {
   busy: boolean;
   error: string;
 }) {
+  const [step, setStep] = useState<AuthStep>("welcome");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [localError, setLocalError] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (mode === "signup") await onSignup(name.trim(), username.trim(), email.trim(), password);
-    else await onLogin(email.trim(), password);
+    setLocalError("");
+    if (mode === "signup") {
+      if (password !== confirmPassword) {
+        setLocalError("Passwords do not match.");
+        return;
+      }
+      await onSignup(name.trim(), username.trim(), email.trim(), password);
+    } else {
+      await onLogin(email.trim(), password);
+    }
   }
 
+  function openForm(nextMode: AuthMode) {
+    setMode(nextMode);
+    setLocalError("");
+    setStep("form");
+  }
+
+  const shownError = localError || error;
+
   return (
-    <main className="auth-page min-h-screen grid place-items-center px-5">
-      <section className="auth-card">
-        <div className="auth-art">
-          <div className="auth-world">●</div>
-          <div className="brand brand-light"><MapPin size={28} fill="currentColor" /><span>HereI'am</span></div>
-          <p>Find. Connect. Stay Close.</p>
-          <div className="auth-route" aria-hidden="true"><span /><i /><span /><i /><span /></div>
-          <div className="auth-privacy"><Shield size={15} /> Only share when you choose.</div>
+    <main className="auth-page">
+      <section className="auth-shell" data-mobile-step={step}>
+        {/* Screen 1: Welcome Showcase */}
+        <div className="auth-welcome-pane">
+          <div className="auth-welcome-hero">
+            <BrandPinLogo size={84} />
+            <BrandWordmark />
+            <p className="auth-tagline">Find. Connect. Stay Close.</p>
+            <WelcomeMapIllustration />
+          </div>
+
+          <div className="auth-welcome-actions">
+            <button type="button" className="button button-primary" onClick={() => openForm("login")}>
+              Log In <ArrowRight size={17} />
+            </button>
+            <button type="button" className="button button-outline-blue" onClick={() => openForm("signup")}>
+              Sign Up
+            </button>
+            <div className="divider"><span>or</span></div>
+            <div className="social-circle-row">
+              <button
+                type="button"
+                className="google-g-circle"
+                onClick={() => void onGoogle()}
+                disabled={busy}
+                aria-label="Continue with Google"
+                title="Continue with Google"
+              >
+                <GoogleMark />
+              </button>
+            </div>
+          </div>
+
+          <p className="auth-welcome-footer">
+            Stay connected with the people you love.<br />
+            Nothing is shared until you choose.
+          </p>
         </div>
+
+        {/* Screen 2: Auth Form */}
         <div className="auth-form-pane">
-          <div className="auth-mobile-brand brand"><MapPin size={27} fill="currentColor" /><span>HereI'am</span></div>
-          <p className="eyebrow">{mode === "signup" ? "A CIRCLE BUILT ON TRUST" : "WELCOME BACK"}</p>
-          <h1>{mode === "signup" ? "Stay close, by choice." : "Your people, a little closer."}</h1>
-          <p className="muted">{mode === "signup" ? "Make your private space and invite the people you trust." : "Sign in to see the people in your circle."}</p>
-          {error && <div className="form-error" role="alert"><AlertTriangle size={16} />{error}</div>}
+          <button
+            type="button"
+            className="auth-back-button"
+            aria-label="Back to welcome"
+            onClick={() => { setStep("welcome"); setLocalError(""); }}
+          >
+            <ArrowLeft size={22} />
+          </button>
+
+          <div className="auth-form-brand">
+            <BrandPinLogo size={64} />
+            <BrandWordmark />
+            <h1>{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
+          </div>
+
+          {shownError && <div className="form-error" role="alert"><AlertTriangle size={16} />{shownError}</div>}
+
           <form onSubmit={submit} className="auth-fields">
             {mode === "signup" && (
               <>
-                <label>Full name<input autoComplete="name" required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
-                <label>Username<input autoComplete="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" value={username} onChange={(event) => setUsername(event.target.value.toLowerCase())} placeholder="your_name" /><small>3–24 letters, numbers, or underscores.</small></label>
+                <div className="input-group">
+                  <UserIcon size={18} className="input-group-icon" />
+                  <input
+                    aria-label="Full Name"
+                    autoComplete="name"
+                    required
+                    maxLength={60}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Full Name"
+                  />
+                </div>
+                <div className="input-group">
+                  <AtSign size={18} className="input-group-icon" />
+                  <input
+                    aria-label="Username"
+                    autoComplete="username"
+                    required
+                    minLength={3}
+                    maxLength={24}
+                    pattern="[A-Za-z0-9_]+"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value.replace(/[^A-Za-z0-9_]/g, "").toLowerCase())}
+                    placeholder="Username"
+                  />
+                </div>
+                <p className="input-hint">3–24 letters, numbers, or underscores</p>
               </>
             )}
-            <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
-            <label>Password<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={6} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" /></label>
+
+            <div className="input-group">
+              <Mail size={18} className="input-group-icon" />
+              <input
+                aria-label="Email Address"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Email Address"
+              />
+            </div>
+
+            <div className="input-group">
+              <Lock size={18} className="input-group-icon" />
+              <input
+                aria-label="Password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                minLength={6}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Password"
+              />
+              <button
+                type="button"
+                className="input-eye-btn"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((value) => !value)}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+
+            {mode === "signup" && (
+              <div className="input-group">
+                <Lock size={18} className="input-group-icon" />
+                <input
+                  aria-label="Confirm Password"
+                  type={showConfirm ? "text" : "password"}
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  placeholder="Confirm Password"
+                />
+                <button
+                  type="button"
+                  className="input-eye-btn"
+                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                  onClick={() => setShowConfirm((value) => !value)}
+                >
+                  {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            )}
+
             <button className="button button-primary auth-submit" disabled={busy} type="submit">
-              {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"} <ArrowRight size={17} />
+              {busy ? "Please wait…" : mode === "signup" ? "Sign Up" : "Log In"}
             </button>
           </form>
+
           <div className="divider"><span>or</span></div>
-          <button type="button" className="button button-secondary google-button" onClick={() => void onGoogle()} disabled={busy}>
-            <span className="google-g">G</span> Continue with Google
+
+          <button type="button" className="google-pill-button" onClick={() => void onGoogle()} disabled={busy}>
+            <GoogleMark />
+            <span>Continue with Google</span>
           </button>
+
           <p className="auth-switch">
             {mode === "signup" ? "Already have an account?" : "New to HereI'am?"}{" "}
-            <button type="button" onClick={() => setMode(mode === "signup" ? "login" : "signup")}>
-              {mode === "signup" ? "Log in" : "Create an account"}
+            <button type="button" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setLocalError(""); }}>
+              {mode === "signup" ? "Log In" : "Sign Up"}
             </button>
           </p>
-          <p className="auth-policy">Location sharing is always optional. <span>Nothing is shared until you choose.</span></p>
+
+          <AuthBottomWave />
         </div>
       </section>
     </main>
@@ -408,12 +611,12 @@ function ProfileSetup({ user, onSave, busy, error }: {
   }
 
   return (
-    <main className="auth-page min-h-screen grid place-items-center px-5">
+    <main className="auth-page">
       <form className="profile-setup-card" onSubmit={submit}>
-        <div className="logo-mark"><MapPin size={28} fill="currentColor" /></div>
-        <p className="eyebrow">ONE LAST THING</p>
+        <div className="logo-mark"><BrandPinLogo size={38} /></div>
+        <p className="eyebrow">One Last Step</p>
         <h1>Make it yours.</h1>
-        <p className="muted">Choose the name and username your connected people will see.</p>
+        <p className="muted">Choose the display name and username your trusted circle will see.</p>
         {error && <div className="form-error" role="alert"><AlertTriangle size={16} />{error}</div>}
         <label>Display name<input required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label>Unique username<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" value={username} onChange={(event) => setUsername(event.target.value.replace(/[^A-Za-z0-9_]/g, "").toLowerCase())} placeholder="your_name" /></label>
@@ -425,10 +628,10 @@ function ProfileSetup({ user, onSave, busy, error }: {
 
 function SetupRequired() {
   return (
-    <main className="auth-page min-h-screen grid place-items-center px-5">
+    <main className="auth-page">
       <section className="profile-setup-card">
-        <div className="logo-mark"><MapPin size={28} fill="currentColor" /></div>
-        <p className="eyebrow">FIREBASE SETUP</p>
+        <div className="logo-mark"><BrandPinLogo size={38} /></div>
+        <p className="eyebrow">Firebase Setup</p>
         <h1>Connect your project.</h1>
         <p className="muted">Add your Firebase web app settings to <code>.env.local</code>, then restart the dev server.</p>
         <pre className="env-preview">VITE_FIREBASE_API_KEY=…{"\n"}VITE_FIREBASE_AUTH_DOMAIN=…{"\n"}VITE_FIREBASE_PROJECT_ID=…{"\n"}VITE_FIREBASE_APP_ID=…</pre>
@@ -454,6 +657,7 @@ export default function App() {
   const [formError, setFormError] = useState("");
   const [toast, setToast] = useState("");
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [detailUid, setDetailUid] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [shareDuration, setShareDuration] = useState<DurationOption>("until-off");
   const [pendingIntent, setPendingIntent] = useState<PendingIntent | null>(null);
@@ -468,7 +672,7 @@ export default function App() {
   });
   const [arrivalAlerts, setArrivalAlerts] = useState(() => localStorage.getItem("hereiam-arrivals") === "true");
   const [newPlace, setNewPlace] = useState({ name: "", lat: "", lng: "" });
-  const [displayNameEdit, setDisplayNameEdit] = useState("");
+  const [displayNameEdit, setDisplayNameEdit] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState(new URLSearchParams(location.search).get("join") || "");
   const [createdInvite, setCreatedInvite] = useState("");
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPrompt | null>(null);
@@ -601,6 +805,7 @@ export default function App() {
     contactUids.forEach((contactUid) => {
       let inboundShare: ShareSettings | null = null;
       let contactPaused = true;
+      let contactDisplayName = "a contact";
       let locationUnsubscribe: Unsubscribe | null = null;
       let expiryTimer: ReturnType<typeof setTimeout> | null = null;
       const stopLocationListener = () => {
@@ -639,7 +844,7 @@ export default function App() {
           locationUnsubscribe?.();
           locationUnsubscribe = null;
           mergeContact(contactUid, { location: null, trail: [] });
-          showMessage(`Couldn't read ${contacts.find((contact) => contact.uid === contactUid)?.profile?.displayName || "a contact"}'s location. ${friendlyError(error)}`);
+          showMessage(`Couldn't read ${contactDisplayName}'s location. ${friendlyError(error)}`);
         });
       };
 
@@ -650,6 +855,7 @@ export default function App() {
       unsubscribers.push(onSnapshot(doc(db, "users", contactUid), (snapshot) => {
         const contactProfile = snapshot.exists() ? snapshot.data() as UserProfile : null;
         contactPaused = contactProfile?.sharingPaused !== false;
+        contactDisplayName = contactProfile?.displayName || "a contact";
         mergeContact(contactUid, { profile: contactProfile });
         syncLocationListener();
       }, (error) => showMessage(friendlyError(error))));
@@ -679,6 +885,8 @@ export default function App() {
     () => contacts.filter((contact) => isShareActive(contact.sharingWithThem, now)),
     [contacts, now]
   );
+  const activeOutgoingRef = useRef<CircleContact[]>(activeOutgoing);
+  activeOutgoingRef.current = activeOutgoing;
   const activeOutgoingKey = activeOutgoing.map((contact) => contact.uid).sort().join("|");
   const outgoingExpiryKey = contacts
     .map((contact) => contact.sharingWithThem?.expiresAt?.toMillis())
@@ -726,10 +934,11 @@ export default function App() {
       previous = next;
       lastSentAt = Date.now();
       try {
-        const expiryDates = activeOutgoing
+        const currentOutgoing = activeOutgoingRef.current;
+        const expiryDates = currentOutgoing
           .map((contact) => contact.sharingWithThem?.expiresAt?.toMillis())
           .filter((expiry): expiry is number => typeof expiry === "number");
-        const locationExpiry = activeOutgoing.length > 0 && expiryDates.length === activeOutgoing.length
+        const locationExpiry = currentOutgoing.length > 0 && expiryDates.length === currentOutgoing.length
           ? Timestamp.fromMillis(Math.max(...expiryDates))
           : null;
         await setDoc(locationRef, {
@@ -1306,9 +1515,10 @@ export default function App() {
 
   async function saveDisplayName(event: FormEvent) {
     event.preventDefault();
-    if (!user || !displayNameEdit.trim()) return;
+    if (!user || !displayNameEdit?.trim()) return;
     try {
       await updateDoc(doc(db, "users", user.uid), { displayName: displayNameEdit.trim() });
+      setDisplayNameEdit(null);
       showMessage("Display name updated.");
     } catch (error) {
       showMessage(friendlyError(error));
@@ -1321,6 +1531,7 @@ export default function App() {
       setScreen("map");
       setContacts([]);
       setSelectedUid(null);
+      setDetailUid(null);
     } catch (error) {
       showMessage(friendlyError(error));
     }
@@ -1328,8 +1539,12 @@ export default function App() {
 
   function selectContact(uid: string) {
     setSelectedUid(uid);
+    setDetailUid(null);
     setScreen("map");
-    setSheetExpanded(true);
+  }
+
+  function openContactDetail(uid: string) {
+    setDetailUid(uid);
   }
 
   if (!isFirebaseConfigured) return <SetupRequired />;
@@ -1356,6 +1571,7 @@ export default function App() {
     (contact.profile?.displayName || "").toLowerCase().includes(search.trim().toLowerCase())
   );
   const effectiveSharingCount = profile.sharingPaused ? 0 : activeOutgoing.length;
+  const detailContact = detailUid ? contacts.find((contact) => contact.uid === detailUid) || null : null;
 
   function toggleShareDurationForNextContact(value: DurationOption) {
     setShareDuration(value);
@@ -1383,12 +1599,56 @@ export default function App() {
     setSheetExpanded((expanded) => !expanded);
   }
 
-  const navItems: Array<{ id: AppScreen; label: string; icon: typeof Home }> = [
-    { id: "map", label: "Home", icon: Home },
-    { id: "contacts", label: "Contacts", icon: Users },
-    { id: "invite", label: "Invite", icon: Plus },
-    { id: "settings", label: "Settings", icon: Settings }
-  ];
+  const renderBottomNav = (extraClass = "") => (
+    <nav className={`bottom-nav ${extraClass}`} aria-label="App navigation">
+      <button
+        type="button"
+        className={`bottom-nav-btn ${screen === "map" ? "nav-active" : ""}`}
+        onClick={() => setScreen("map")}
+      >
+        <Home size={20} />
+        <span>Home</span>
+      </button>
+      <button
+        type="button"
+        className={`bottom-nav-btn ${screen === "invite" ? "nav-active" : ""}`}
+        onClick={() => setScreen("invite")}
+      >
+        <UserPlus size={20} />
+        <span>Invite</span>
+      </button>
+      <div className="bottom-nav-center-wrap">
+        <button
+          type="button"
+          className="bottom-nav-center-pin"
+          aria-label={screen === "map" ? "Center on my location" : "Open live map"}
+          title={screen === "map" ? "Center on my location" : "Open live map"}
+          onClick={() => {
+            if (screen === "map") locateMe();
+            else setScreen("map");
+          }}
+        >
+          <MapPin size={23} fill="currentColor" />
+        </button>
+      </div>
+      <button
+        type="button"
+        className={`bottom-nav-btn ${screen === "contacts" ? "nav-active" : ""}`}
+        onClick={() => setScreen("contacts")}
+      >
+        <Users size={20} />
+        <span>Friends</span>
+      </button>
+      <button
+        type="button"
+        className={`bottom-nav-btn ${screen === "settings" || screen === "privacy" ? "nav-active" : ""}`}
+        onClick={() => setScreen("settings")}
+      >
+        <UserIcon size={20} />
+        <span>Profile</span>
+      </button>
+    </nav>
+  );
 
   return (
     <main className={`app-frame ${darkMode ? "dark-theme" : ""}`}>
@@ -1398,28 +1658,83 @@ export default function App() {
           <button onClick={() => setIsOfflineBannerDismissed(true)} aria-label="Dismiss offline message"><X size={15} /></button>
         </div>
       )}
-      {screen === "map" ? (
+
+      {detailContact ? (
+        <ContactDetailScreen
+          contact={detailContact}
+          myPosition={myPosition}
+          now={now}
+          duration={shareDuration}
+          onDuration={toggleShareDurationForNextContact}
+          onBack={() => setDetailUid(null)}
+          onShare={(enabled) => void toggleShare(detailContact, enabled)}
+          onPing={() => void requestPing(detailContact)}
+          onViewOnMap={() => selectContact(detailContact.uid)}
+          onRemove={() => { void removeContact(detailContact); setDetailUid(null); }}
+          onBlock={() => { void removeContact(detailContact, true); setDetailUid(null); }}
+        />
+      ) : screen === "map" ? (
         <section className="map-screen">
-          <header className="map-header">
-            <div className="header-brand"><span className="brand-icon"><MapPin size={21} fill="currentColor" /></span><strong>HereI'am</strong></div>
-            <label className="map-search">
-              <Search size={17} />
-              <input aria-label="Search people" placeholder="Search people..." value={search} onChange={(event) => setSearch(event.target.value)} />
-              {search && <button aria-label="Clear search" onClick={() => setSearch("")}><X size={15} /></button>}
-            </label>
-            <button className="header-icon" aria-label="Open settings" onClick={() => setScreen("settings")}><Settings size={19} /></button>
-            {effectiveSharingCount > 0 && (
-              <div className="share-banner"><span className="live-pulse" /> Sharing with {effectiveSharingCount} {effectiveSharingCount === 1 ? "person" : "people"}</div>
-            )}
-          </header>
+          {/* Screen 3 Top Blue Header + Docked Search */}
+          <div className="map-top-chrome">
+            <header className="map-header">
+              <button
+                type="button"
+                className="header-icon"
+                aria-label="Open friends list"
+                onClick={() => setScreen("contacts")}
+              >
+                <Menu size={21} />
+              </button>
+              <div className="header-brand-center">
+                <BrandWordmark light />
+              </div>
+              <button
+                type="button"
+                className={`header-icon ${arrivalAlerts ? "header-icon-active" : ""}`}
+                aria-label="Arrival alerts & settings"
+                onClick={() => setScreen("settings")}
+              >
+                <Bell size={20} />
+              </button>
+            </header>
+
+            <div className="map-search-wrap">
+              <label className="map-search">
+                <Search size={18} />
+                <input
+                  aria-label="Search people"
+                  placeholder="Search people..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                {search && (
+                  <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>
+                    <X size={16} />
+                  </button>
+                )}
+              </label>
+
+              {effectiveSharingCount > 0 && (
+                <div className="share-status-strip">
+                  <span className="live-pulse" />
+                  Sharing live with {effectiveSharingCount} {effectiveSharingCount === 1 ? "person" : "people"}
+                </div>
+              )}
+            </div>
+          </div>
 
           <div className="map-actions">
-            <button className="map-locate-fab" onClick={locateMe} aria-label="Go to my location" title="Go to my location">
+            <button className="map-round-fab" onClick={locateMe} aria-label="Go to my location" title="Go to my location">
               <LocateFixed size={21} />
             </button>
-            <button className="map-fab" onClick={() => void fitAll()} title="Fit everyone"><LocateFixed size={19} /><span>Fit all</span></button>
+            <button className="map-round-fab" onClick={() => void fitAll()} aria-label="Fit everyone on map" title="Fit everyone on map">
+              <Layers size={20} />
+            </button>
             {contacts.length > 0 && (
-              <button className="map-fab sos-fab" onClick={() => setPendingIntent({ kind: "sos" })} title="Share SOS for one hour"><Siren size={18} /><span>SOS</span></button>
+              <button className="sos-round-fab" onClick={() => setPendingIntent({ kind: "sos" })} title="Share SOS for one hour">
+                <Siren size={17} /><span>SOS</span>
+              </button>
             )}
           </div>
 
@@ -1431,12 +1746,12 @@ export default function App() {
             now={now}
             fitVersion={fitVersion}
             locateVersion={locateVersion}
-            onSelect={selectContact}
+            onSelect={openContactDetail}
           />
 
           <section
             className={`contact-sheet ${sheetExpanded ? "sheet-expanded" : ""}`}
-            aria-label="Your loved ones"
+            aria-label="My Loved Ones"
           >
             <div
               className="sheet-handle-area"
@@ -1447,43 +1762,85 @@ export default function App() {
             >
               <span className="sheet-handle" />
               <div className="sheet-title-row">
-                <div><h2>My loved ones <span>{contacts.length}</span></h2><p>{contacts.length ? "Your connections. Sharing is always their choice." : "Connect with someone you trust to get started."}</p></div>
-                <button className="see-all" onClick={(event) => { event.stopPropagation(); setScreen("contacts"); }}>See all <ArrowRight size={14} /></button>
+                <div>
+                  <h2>My Loved Ones</h2>
+                  <p className="sheet-subtitle">
+                    {contacts.length ? `${contacts.length} in your trusted circle` : "Invite someone you trust to get started"}
+                  </p>
+                </div>
+                <button className="see-all" onClick={(event) => { event.stopPropagation(); setScreen("contacts"); }}>
+                  See All <ArrowRight size={14} />
+                </button>
               </div>
             </div>
+
             {connectionsLoading ? (
               <div className="empty-contacts"><span className="loading-spinner loading-spinner-small" /> Loading your circle…</div>
             ) : contacts.length === 0 ? (
-              <div className="empty-contacts"><Users size={21} /><span>No one in your circle yet.</span><button onClick={() => setScreen("invite")}>Invite someone</button></div>
-            ) : (
-              <div className="contact-list map-contact-list">
+              <div className="empty-contacts">
+                <Users size={20} />
+                <span>No one in your circle yet.</span>
+                <button onClick={() => setScreen("invite")}>Invite someone</button>
+              </div>
+            ) : sheetExpanded || search ? (
+              <div className="contact-list loved-ones-rows">
                 {filteredContacts.map((contact) => (
                   <ContactRow
                     key={contact.uid}
                     contact={contact}
                     myPosition={myPosition}
                     now={now}
-                    onSelect={() => selectContact(contact.uid)}
+                    onSelect={() => openContactDetail(contact.uid)}
                     onShare={(enabled) => void toggleShare(contact, enabled)}
                   />
                 ))}
-                {filteredContacts.length === 0 && <p className="empty-search">No contacts match “{search}”.</p>}
+                {filteredContacts.length === 0 && <p className="empty-search">No contacts match &ldquo;{search}&rdquo;.</p>}
+              </div>
+            ) : (
+              <div className="contact-list loved-ones-strip">
+                {filteredContacts.map((contact) => {
+                  const incoming = isShareActive(contact.sharingWithMe, now);
+                  const latest = contact.location?.updatedAt || null;
+                  const isLive = incoming && contact.location && now - timestampFrom(latest) < 30_000;
+                  const shortName = (contact.profile?.displayName || "Friend").trim().split(/\s+/)[0];
+                  const statusText = incoming
+                    ? contact.location
+                      ? isLive ? "Online" : formatLastSeen(latest).replace("Last seen ", "")
+                      : "Waiting"
+                    : contact.ping && contact.ping.expiresAt.toMillis() > now
+                      ? "Check-in"
+                      : "Offline";
+
+                  return (
+                    <button
+                      type="button"
+                      key={contact.uid}
+                      className="loved-one-tile"
+                      onClick={() => openContactDetail(contact.uid)}
+                    >
+                      <span className="avatar-wrap">
+                        <Avatar profile={contact.profile} />
+                        <span className={`presence-dot ${isLive ? "presence-live" : ""}`} />
+                      </span>
+                      <strong>{shortName}</strong>
+                      <small className={isLive ? "status-online" : ""}>{statusText}</small>
+                    </button>
+                  );
+                })}
               </div>
             )}
-            <nav className="bottom-nav" aria-label="App navigation">
-              {navItems.map(({ id, label, icon: Icon }) => (
-                <button key={id} className={screen === id ? "nav-active" : ""} onClick={() => setScreen(id)}>
-                  <Icon size={20} /><span>{label}</span>
-                </button>
-              ))}
-            </nav>
+
+            {renderBottomNav()}
           </section>
         </section>
       ) : (
         <section className="content-screen">
           <header className="content-header">
             <button className="back-button" aria-label="Back to map" onClick={() => setScreen("map")}><ArrowLeft size={20} /></button>
-            <div><p className="eyebrow">HEREI'AM</p><h1>{screen === "contacts" ? "Your circle" : screen === "invite" ? "Connect with someone" : screen === "privacy" ? "Privacy, your way" : "Your settings"}</h1></div>
+            <div>
+              <p className="eyebrow">HereI&apos;am</p>
+              <h1>{screen === "contacts" ? "Your circle" : screen === "invite" ? "Connect with someone" : screen === "privacy" ? "Privacy, your way" : "Your settings"}</h1>
+            </div>
             {effectiveSharingCount > 0 && <span className="content-sharing-badge"><span className="live-pulse" /> Sharing with {effectiveSharingCount}</span>}
             <button className="theme-toggle" aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} onClick={() => setDarkMode((value) => !value)}>
               {darkMode ? <Sun size={18} /> : <Moon size={18} />}
@@ -1506,6 +1863,7 @@ export default function App() {
                       onDuration={toggleShareDurationForNextContact}
                       onShare={(enabled) => void toggleShare(contact, enabled)}
                       onPing={() => void requestPing(contact)}
+                      onOpenDetail={() => openContactDetail(contact.uid)}
                       onSelect={() => selectContact(contact.uid)}
                       onRemove={() => void removeContact(contact)}
                       onBlock={() => void removeContact(contact, true)}
@@ -1518,19 +1876,19 @@ export default function App() {
               <div className="invite-layout">
                 <article className="invite-card">
                   <div className="invite-icon"><Plus size={23} /></div>
-                  <p className="eyebrow">YOUR INVITE</p>
+                  <p className="eyebrow">Your Invite</p>
                   <h2>Invite someone you trust.</h2>
                   <p>Create a private 8-character code. It can be used once and expires after 24 hours.</p>
                   {createdInvite
                     ? <div className="invite-code-row"><code>{createdInvite}</code><button className="button button-secondary" onClick={() => void shareInvite()}>Share invite <ArrowRight size={15} /></button></div>
                     : <button className="button button-primary full-button" disabled={busy} onClick={() => void sendInvite()}>{busy ? "Creating…" : "Create invite code"} <ArrowRight size={16} /></button>}
-                  <div className="privacy-inline"><Shield size={16} /><span>Connecting doesn't share anyone's location. Each person chooses separately.</span></div>
+                  <div className="privacy-inline"><Shield size={16} /><span>Connecting doesn&apos;t share anyone&apos;s location. Each person chooses separately.</span></div>
                 </article>
                 <article className="join-card">
                   <div className="invite-icon pale"><KeyRound size={22} /></div>
-                  <p className="eyebrow">HAVE A CODE?</p>
+                  <p className="eyebrow">Have a Code?</p>
                   <h2>Join a circle.</h2>
-                  <p>Enter the code someone shared with you. You'll both appear in each other's contacts.</p>
+                  <p>Enter the code someone shared with you. You&apos;ll both appear in each other&apos;s contacts.</p>
                   <form onSubmit={(event) => { event.preventDefault(); void joinCircle(); }}>
                     <label className="sr-label" htmlFor="join-code">8-character invite code</label>
                     <input id="join-code" autoCapitalize="characters" maxLength={8} placeholder="ABCD2345" value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} />
@@ -1548,11 +1906,11 @@ export default function App() {
                   <div><h2>{profile.displayName}</h2><p>@{profile.username}</p></div>
                   <button className="button button-secondary compact" onClick={() => setDisplayNameEdit(profile.displayName)}>Edit name</button>
                 </section>
-                {displayNameEdit && (
-                  <form className="edit-name-form" onSubmit={(event) => { void saveDisplayName(event); setDisplayNameEdit(""); }}>
-                    <label>Display name<input maxLength={60} value={displayNameEdit} onChange={(event) => setDisplayNameEdit(event.target.value)} /></label>
-                    <button className="button button-primary">Save</button>
-                    <button type="button" className="button button-secondary" onClick={() => setDisplayNameEdit("")}>Cancel</button>
+                {displayNameEdit !== null && (
+                  <form className="edit-name-form" onSubmit={(event) => { void saveDisplayName(event); }}>
+                    <label>Display name<input required maxLength={60} value={displayNameEdit} onChange={(event) => setDisplayNameEdit(event.target.value)} /></label>
+                    <button className="button button-primary" type="submit">Save</button>
+                    <button type="button" className="button button-secondary" onClick={() => setDisplayNameEdit(null)}>Cancel</button>
                   </form>
                 )}
                 <section className="settings-card">
@@ -1569,7 +1927,7 @@ export default function App() {
                   <div className="settings-heading"><span className="settings-icon"><Bell size={18} /></span><div><h2>Arrival alerts</h2><p>Get an alert when a sharing contact reaches a saved place.</p></div></div>
                   <div className="setting-row"><div><strong>Arrival notifications</strong><small>Places and geofence checks stay on this device.</small></div><Switch checked={arrivalAlerts} onChange={() => void enableArrivalAlerts()} label="Enable arrival alerts" /></div>
                   <form className="place-form" onSubmit={(event) => void savePlace(event)}>
-                    <label>Place name<input maxLength={40} placeholder="Home, school…" value={newPlace.name} onChange={(event) => setNewPlace((value) => ({ ...value, name: event.target.value }))} /></label>
+                    <label>Place name<input required maxLength={40} placeholder="Home, school…" value={newPlace.name} onChange={(event) => setNewPlace((value) => ({ ...value, name: event.target.value }))} /></label>
                     <label>Latitude<input required inputMode="decimal" placeholder="23.78" value={newPlace.lat} onChange={(event) => setNewPlace((value) => ({ ...value, lat: event.target.value }))} /></label>
                     <label>Longitude<input required inputMode="decimal" placeholder="90.41" value={newPlace.lng} onChange={(event) => setNewPlace((value) => ({ ...value, lng: event.target.value }))} /></label>
                     <button className="button button-secondary"><Plus size={16} /> Save place</button>
@@ -1577,9 +1935,9 @@ export default function App() {
                   {places.map((place) => <div className="saved-place" key={place.id}><MapPin size={15} /><span>{place.name}</span><small>{place.radius} m radius · stored on this device</small><button aria-label={`Remove ${place.name}`} onClick={() => setPlaces((all) => all.filter((item) => item.id !== place.id))}><X size={15} /></button></div>)}
                 </section>
                 <section className="settings-card">
-                  <div className="settings-heading"><span className="settings-icon"><Settings size={18} /></span><div><h2>App preferences</h2><p>Make HereI'am feel comfortable on this device.</p></div></div>
+                  <div className="settings-heading"><span className="settings-icon"><Settings size={18} /></span><div><h2>App preferences</h2><p>Make HereI&apos;am feel comfortable on this device.</p></div></div>
                   <div className="setting-row"><div><strong>Dark mode</strong><small>Theme applies only to this device.</small></div><Switch checked={darkMode} onChange={() => setDarkMode((value) => !value)} label="Enable dark mode" /></div>
-                  <div className="setting-row"><div><strong>Install app</strong><small>Add HereI'am to your home screen.</small></div><button className="button button-secondary compact" onClick={() => void installApp()}>Install</button></div>
+                  <div className="setting-row"><div><strong>Install app</strong><small>Add HereI&apos;am to your home screen.</small></div><button className="button button-secondary compact" onClick={() => void installApp()}>Install</button></div>
                   <button className="setting-link" onClick={() => setScreen("privacy")}><Shield size={16} /> Privacy policy <ArrowRight size={15} /></button>
                 </section>
                 <section className="settings-card settings-danger">
@@ -1591,22 +1949,16 @@ export default function App() {
 
             {screen === "privacy" && (
               <article className="privacy-page">
-                <div className="privacy-hero"><Shield size={26} /><p className="eyebrow">YOUR LOCATION IS YOURS</p><h2>Close, because you choose to be.</h2><p>HereI'am is designed around clear consent, not background surveillance.</p></div>
-                <section><h3>How sharing works</h3><ul><li>Connecting with someone does <strong>not</strong> share location.</li><li>You turn on sharing separately for each contact. It starts off for everyone.</li><li>You can choose a duration, pause all sharing, or stop for one person at any time.</li><li>When sharing stops or expires, the latest location is deleted from Firestore.</li><li>Live location is collected only while the app is open and active sharing is on. The map's one-time locate action stays in this page and is not uploaded or shared. There is no location history.</li></ul></section>
-                <section><h3>What is stored</h3><ul><li>Your profile and connections are stored in Firebase to provide sign-in and your circle.</li><li>One latest location document is stored only while you are actively sharing.</li><li>Invite codes are single-use and expire after 24 hours. One-time “I'm here” pings expire after 5 minutes.</li><li>Saved places and theme preferences stay in your browser's local storage.</li></ul></section>
+                <div className="privacy-hero"><Shield size={26} /><p className="eyebrow">Your Location Is Yours</p><h2>Close, because you choose to be.</h2><p>HereI&apos;am is designed around clear consent, not background surveillance.</p></div>
+                <section><h3>How sharing works</h3><ul><li>Connecting with someone does <strong>not</strong> share location.</li><li>You turn on sharing separately for each contact. It starts off for everyone.</li><li>You can choose a duration, pause all sharing, or stop for one person at any time.</li><li>When sharing stops or expires, the latest location is deleted from Firestore.</li><li>Live location is collected only while the app is open and active sharing is on. The map&apos;s one-time locate action stays in this page and is not uploaded or shared. There is no location history.</li></ul></section>
+                <section><h3>What is stored</h3><ul><li>Your profile and connections are stored in Firebase to provide sign-in and your circle.</li><li>One latest location document is stored only while you are actively sharing.</li><li>Invite codes are single-use and expire after 24 hours. One-time “I&apos;m here” pings expire after 5 minutes.</li><li>Saved places and theme preferences stay in your browser&apos;s local storage.</li></ul></section>
                 <section><h3>Third-party services</h3><ul><li>Firebase Authentication and Cloud Firestore process account, connection, and consent data.</li><li>OpenStreetMap tile servers receive map tile requests from your device; map tiles may reveal the viewed area and your IP address to those servers.</li><li>Location links are sent only when you choose the share action in your device or browser.</li></ul></section>
                 <section><h3>Your controls</h3><p>Remove or block a contact to end the connection and both directions of location sharing. Delete your account to remove your profile, connections, invites, sharing settings, and latest location. Account deletion needs a recent sign-in.</p></section>
-                <p className="privacy-disclaimer">This short in-app explanation describes this app's behavior and is not legal advice. Firebase project owners must secure and configure their own project before inviting anyone.</p>
+                <p className="privacy-disclaimer">This short in-app explanation describes this app&apos;s behavior and is not legal advice. Firebase project owners must secure and configure their own project before inviting anyone.</p>
               </article>
             )}
           </div>
-          <nav className="bottom-nav content-bottom-nav" aria-label="App navigation">
-            {navItems.map(({ id, label, icon: Icon }) => (
-              <button key={id} className={screen === id ? "nav-active" : ""} onClick={() => setScreen(id)}>
-                <Icon size={20} /><span>{label}</span>
-              </button>
-            ))}
-          </nav>
+          {renderBottomNav("content-bottom-nav")}
         </section>
       )}
 
@@ -1617,7 +1969,7 @@ export default function App() {
             {pendingIntent.kind === "sos"
               ? <div className="consent-icon sos"><Siren size={24} /></div>
               : <div className="consent-icon"><LocateFixed size={23} /></div>}
-            <p className="eyebrow">{pendingIntent.kind === "sos" ? "SOS · ONE HOUR" : pendingIntent.kind === "locate" ? "ON THIS DEVICE ONLY" : "LOCATION PERMISSION"}</p>
+            <p className="eyebrow">{pendingIntent.kind === "sos" ? "SOS · One Hour" : pendingIntent.kind === "locate" ? "On This Device Only" : "Location Permission"}</p>
             <h2 id="consent-title">
               {pendingIntent.kind === "share" ? `Share with ${contacts.find((contact) => contact.uid === pendingIntent.contactUid)?.profile?.displayName || "this person"}?`
                 : pendingIntent.kind === "ping" ? "Send a one-time location?"
@@ -1644,7 +1996,7 @@ export default function App() {
           <section className="consent-modal delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
             <button className="modal-close" aria-label="Close" onClick={() => { setDeleteDialogOpen(false); setDeletePassword(""); }}><X size={19} /></button>
             <div className="consent-icon sos"><AlertTriangle size={23} /></div>
-            <p className="eyebrow">PERMANENT ACTION</p>
+            <p className="eyebrow">Permanent Action</p>
             <h2 id="delete-title">Delete your account?</h2>
             <p>This permanently removes your profile, connections, invites, sharing settings, and latest location. Recent sign-in is required. This cannot be undone.</p>
             {user.providerData.some((provider) => provider.providerId === "password") && (
@@ -1657,6 +2009,147 @@ export default function App() {
 
       {toast && <div className="toast-message" role="status" aria-live="polite"><Check size={16} />{toast}<button aria-label="Dismiss message" onClick={() => setToast("")}><X size={14} /></button></div>}
     </main>
+  );
+}
+
+function ContactDetailScreen({ contact, myPosition, now, duration, onDuration, onBack, onShare, onPing, onViewOnMap, onRemove, onBlock }: {
+  contact: CircleContact;
+  myPosition: LiveLocation | null;
+  now: number;
+  duration: DurationOption;
+  onDuration: (duration: DurationOption) => void;
+  onBack: () => void;
+  onShare: (enabled: boolean) => void;
+  onPing: () => void;
+  onViewOnMap: () => void;
+  onRemove: () => void;
+  onBlock: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const sharingMine = isShareActive(contact.sharingWithThem, now);
+  const sharingMe = isShareActive(contact.sharingWithMe, now);
+  const latest = contact.location?.updatedAt || null;
+  const isLive = sharingMe && Boolean(contact.location) && now - timestampFrom(latest) < 30_000;
+  const hasPing = Boolean(contact.ping && contact.ping.expiresAt.toMillis() > now);
+  const distance = sharingMe && myPosition && contact.location
+    ? formatDistance(distanceMeters(myPosition, contact.location))
+    : null;
+  const statusSummary = sharingMe
+    ? contact.location
+      ? `${isLive ? "Online" : formatLastSeen(latest)}${distance ? ` · ${distance}` : ""}`
+      : "Sharing · waiting for location"
+    : hasPing
+      ? "Sent a one-time check-in"
+      : "Offline · location not shared";
+
+  const locationPrimary = sharingMe && contact.location
+    ? distance || `${contact.location.lat.toFixed(4)}, ${contact.location.lng.toFixed(4)}`
+    : hasPing && contact.ping
+      ? `${contact.ping.lat.toFixed(4)}, ${contact.ping.lng.toFixed(4)} (Check-in)`
+      : "Location unavailable";
+
+  const locationSecondary = sharingMe && contact.location
+    ? `Accurate up to ~${Math.round(contact.location.accuracy)} meters`
+    : "Only visible when they turn on sharing";
+
+  return (
+    <section className="detail-screen">
+      <div className="detail-hero-bg">
+        <div className="detail-top-bar">
+          <button type="button" className="detail-icon-btn" aria-label="Back to map" onClick={onBack}>
+            <ArrowLeft size={21} />
+          </button>
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              className="detail-icon-btn"
+              aria-label={`More options for ${contact.profile?.displayName || "contact"}`}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <MoreVertical size={20} />
+            </button>
+            {menuOpen && (
+              <div className="contact-menu">
+                <button onClick={() => { setMenuOpen(false); onRemove(); }}>Remove contact</button>
+                <button className="danger-text" onClick={() => { setMenuOpen(false); onBlock(); }}>Block contact</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="detail-body">
+        <div className="detail-identity">
+          <span className="avatar-wrap">
+            <Avatar profile={contact.profile} size="hero" />
+            <span className={`presence-dot presence-dot-lg ${isLive ? "presence-live" : ""}`} />
+          </span>
+          <h1>{contact.profile?.displayName || "Friend"}</h1>
+          <div className="detail-status-line">
+            <span className={`detail-status-dot ${isLive ? "online" : ""}`} />
+            <span>{statusSummary}</span>
+          </div>
+        </div>
+
+        <div className="detail-info-list">
+          <div className="detail-row">
+            <span className="detail-row-icon"><MapPin size={19} /></span>
+            <div className="detail-row-text">
+              <strong>{locationPrimary}</strong>
+              <small>{locationSecondary}</small>
+            </div>
+          </div>
+
+          <div className="detail-row detail-row-highlight">
+            <span className="detail-row-icon"><Navigation size={19} /></span>
+            <div className="detail-row-text">
+              <strong>Location Sharing</strong>
+              <small>
+                {sharingMine
+                  ? `Sharing your location with ${contact.profile?.displayName || "this person"}`
+                  : "Off · Only they can see your live location"}
+              </small>
+            </div>
+            <Switch
+              checked={sharingMine}
+              onChange={() => onShare(!sharingMine)}
+              label={`Share your location with ${contact.profile?.displayName || "this person"}`}
+            />
+          </div>
+
+          <label className="detail-duration-row">
+            <span>Share duration</span>
+            <select value={duration} onChange={(event) => onDuration(event.target.value as DurationOption)}>
+              <option value="until-off">Until I turn it off</option>
+              <option value="1-hour">1 hour</option>
+              <option value="8-hours">8 hours</option>
+            </select>
+          </label>
+
+          <div className="detail-row">
+            <span className="detail-row-icon"><Heart size={19} /></span>
+            <div className="detail-row-text">
+              <strong>About {contact.profile?.displayName || "Friend"}</strong>
+              <small>
+                @{contact.profile?.username || "circle"}
+                {contact.sharingWithMe?.sos && sharingMe ? " · SOS active" : " · Trusted circle"}
+              </small>
+            </div>
+          </div>
+        </div>
+
+        <div className="detail-actions">
+          <button type="button" className="button button-soft-blue" onClick={onPing}>
+            <MapPin size={17} /> Send I&apos;m Here Ping
+          </button>
+          <button type="button" className="button button-outline-blue" onClick={onViewOnMap}>
+            <Navigation size={17} /> View on Map
+          </button>
+        </div>
+      </div>
+
+      <SkylineSilhouette />
+    </section>
   );
 }
 
@@ -1690,12 +2183,10 @@ function ContactRow({ contact, myPosition, now, onSelect, onShare }: {
   return (
     <article className="contact-row">
       <button className="contact-person" onClick={onSelect}>
-        <span className="avatar-wrap"><Avatar profile={contact.profile} /><span className={`presence-dot ${incoming && contact.location && now - timestampFrom(latest) < 30_000 ? "presence-live" : ""}`} /></span>
-        <span className="contact-label"><strong>{name}{contact.sharingWithMe?.sos && incoming && <span className="sos-mini">SOS</span>}</strong><small>{status}</small></span>
+        <span className="avatar-wrap"><Avatar profile={contact.profile} size="medium" /><span className={`presence-dot ${incoming && contact.location && now - timestampFrom(latest) < 30_000 ? "presence-live" : ""}`} /></span>
+        <span className="contact-label"><strong>{name}{contact.sharingWithMe?.sos && incoming ? " · SOS" : ""}</strong><small>{status}</small></span>
         {distance && <em className="contact-distance">{distance}</em>}
-        {contact.location?.speed !== null && contact.location?.speed !== undefined && contact.location.speed > 0.5 && <span className="moving-chip">Moving</span>}
       </button>
-      <span className="row-divider" />
       <div className="share-toggle-label" title={`Share your location with ${name}`}>
         <span>Share mine</span>
         <Switch
@@ -1708,13 +2199,14 @@ function ContactRow({ contact, myPosition, now, onSelect, onShare }: {
   );
 }
 
-function ContactCard({ contact, now, duration, onDuration, onShare, onPing, onSelect, onRemove, onBlock }: {
+function ContactCard({ contact, now, duration, onDuration, onShare, onPing, onOpenDetail, onSelect, onRemove, onBlock }: {
   contact: CircleContact;
   now: number;
   duration: DurationOption;
   onDuration: (duration: DurationOption) => void;
   onShare: (enabled: boolean) => void;
   onPing: () => void;
+  onOpenDetail: () => void;
   onSelect: () => void;
   onRemove: () => void;
   onBlock: () => void;
@@ -1725,15 +2217,15 @@ function ContactCard({ contact, now, duration, onDuration, onShare, onPing, onSe
   return (
     <article className={`contact-card ${contact.sharingWithMe?.sos && sharingMe ? "contact-card-sos" : ""}`}>
       <div className="contact-card-heading">
-        <button className="contact-card-identity" onClick={onSelect}><Avatar profile={contact.profile} /><span><strong>{contact.profile?.displayName || "Loading…"}</strong><small>@{contact.profile?.username || "…"}</small></span></button>
-        <button className="more-button" aria-label={`More options for ${contact.profile?.displayName || "contact"}`} onClick={() => setMenuOpen((open) => !open)}>···</button>
+        <button className="contact-card-identity" onClick={onOpenDetail}><Avatar profile={contact.profile} size="medium" /><span><strong>{contact.profile?.displayName || "Loading…"}</strong><small>@{contact.profile?.username || "…"}</small></span></button>
+        <button className="more-button" aria-label={`More options for ${contact.profile?.displayName || "contact"}`} onClick={() => setMenuOpen((open) => !open)}><MoreVertical size={18} /></button>
         {menuOpen && <div className="contact-menu"><button onClick={() => { setMenuOpen(false); onRemove(); }}>Remove contact</button><button className="danger-text" onClick={() => { setMenuOpen(false); onBlock(); }}>Block contact</button></div>}
       </div>
       <div className="contact-location-line">
         <span className={`live-badge ${contact.location && now - timestampFrom(contact.location.updatedAt) < 30_000 && sharingMe ? "live-now" : ""}`}>
           <i />{sharingMe && contact.location ? formatLastSeen(contact.location.updatedAt) : sharingMe ? "Sharing · waiting for location" : "Not sharing with you"}
         </span>
-        {contact.sharingWithMe?.sos && sharingMe && <strong className="sos-label"><Siren size={14} /> SOS</strong>}
+        {contact.sharingWithMe?.sos && sharingMe && <strong className="sos-text">SOS Active</strong>}
       </div>
       {contact.location && sharingMe && (
         <div className="location-meta">
@@ -1752,7 +2244,7 @@ function ContactCard({ contact, now, duration, onDuration, onShare, onPing, onSe
         </select>
       </label>
       <div className="contact-card-actions">
-        <button className="button button-secondary" onClick={onPing}><MapPin size={15} /> I'm here</button>
+        <button className="button button-soft-blue" onClick={onPing}><MapPin size={15} /> I&apos;m here</button>
         <button className="button button-primary" onClick={onSelect}><Navigation size={15} /> View on map</button>
       </div>
     </article>

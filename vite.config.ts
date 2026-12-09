@@ -31,9 +31,25 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-        maximumFileSizeToCacheInBytes: 2_000_000
+        maximumFileSizeToCacheInBytes: 3_000_000
       }
     })
   ],
-  server: { host: "0.0.0.0" }
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "firebase-auth", test: /node_modules[\\/](@firebase[\\/]auth|firebase[\\/]auth)/ },
+            { name: "firebase-firestore", test: /node_modules[\\/](@firebase[\\/]firestore|firebase[\\/]firestore)/ },
+            { name: "firebase-core", test: /node_modules[\\/](@?firebase|@grpc|@protobufjs|protobufjs)/ },
+            { name: "leaflet", test: /node_modules[\\/](leaflet|react-leaflet|@react-leaflet)/ },
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)/ },
+            { name: "icons", test: /node_modules[\\/]lucide-react/ }
+          ]
+        }
+      }
+    }
+  },
+  server: { host: "0.0.0.0", port: 3000, allowedHosts: true }
 });
