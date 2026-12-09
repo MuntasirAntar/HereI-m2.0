@@ -1,6 +1,23 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function signedIn() {
       return request.auth != null;
     }
@@ -50,7 +67,24 @@ service cloud.firestore {
         );
     }
 
-    function validLocation(data) {
+    function isValidUserProfile(data) {
+      return data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.username is string
+        && data.username.matches('^[a-z0-9_]{3,24}$')
+        && (
+          !('photoURL' in data)
+          || data.photoURL == null
+          || (data.photoURL is string && data.photoURL.matches('^https://.{1,500}$'))
+        )
+        && data.sharingPaused is bool
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidLocation(data) {
       return data.keys().hasOnly([
           'lat', 'lng', 'accuracy', 'speed', 'heading', 'battery', 'expiresAt', 'updatedAt'
         ])
@@ -69,11 +103,11 @@ service cloud.firestore {
         && (data.heading == null || (data.heading is number && data.heading >= 0 && data.heading <= 360))
         && (data.battery == null || (data.battery is number && data.battery >= 0 && data.battery <= 1))
         && (data.expiresAt == null || data.expiresAt is timestamp)
-        && data.updatedAt == request.time;
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
     }
 
-    function validShare(ownerUid, viewerUid) {
-      let data = request.resource.data;
+    function isValidShare(data, ownerUid, viewerUid) {
       return data.keys().hasOnly([
           'ownerUid', 'viewerUid', 'enabled', 'expiresAt', 'sos', 'updatedAt'
         ])
@@ -86,7 +120,8 @@ service cloud.firestore {
         && viewerUid != ownerUid
         && data.enabled is bool
         && data.sos is bool
-        && data.updatedAt == request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time
         && isConnected(ownerUid, viewerUid)
         && !hasBlock(ownerUid, viewerUid)
         && (
@@ -115,230 +150,309 @@ service cloud.firestore {
         );
     }
 
+    function isValidPing(data, pingKey) {
+      return pingKey == data.ownerUid + '__' + data.viewerUid
+        && data.ownerUid == request.auth.uid
+        && data.viewerUid != request.auth.uid
+        && data.keys().hasOnly([
+          'ownerUid', 'viewerUid', 'lat', 'lng', 'accuracy', 'speed', 'heading',
+          'battery', 'createdAt', 'expiresAt'
+        ])
+        && data.keys().hasAll([
+          'ownerUid', 'viewerUid', 'lat', 'lng', 'accuracy', 'speed', 'heading',
+          'battery', 'createdAt', 'expiresAt'
+        ])
+        && data.lat is number
+        && data.lat >= -90
+        && data.lat <= 90
+        && data.lng is number
+        && data.lng >= -180
+        && data.lng <= 180
+        && data.accuracy is number
+        && data.accuracy >= 0
+        && (data.speed == null || (data.speed is number && data.speed >= 0))
+        && (data.heading == null || (data.heading is number && data.heading >= 0 && data.heading <= 360))
+        && (data.battery == null || (data.battery is number && data.battery >= 0 && data.battery <= 1))
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.expiresAt is timestamp
+        && data.expiresAt > request.time
+        && data.expiresAt <= request.time + duration.value(5, 'm');
+    }
+
     match /users/{uid} {
-      allow get: if isSelf(uid)
-        || (signedIn() && isConnected(uid, request.auth.uid) && !hasBlock(uid, request.auth.uid));
+      allow get: if isValidId(uid) && (
+        isSelf(uid)
+        || (signedIn() && isConnected(uid, request.auth.uid) && !hasBlock(uid, request.auth.uid))
+      );
       allow list: if false;
 
       allow create: if isSelf(uid)
-        && request.resource.data.keys().hasOnly([
+        && isValidId(uid)
+        && incoming().keys().hasOnly([
           'displayName', 'username', 'photoURL', 'sharingPaused', 'createdAt'
         ])
-        && request.resource.data.keys().hasAll([
+        && incoming().keys().hasAll([
           'displayName', 'username', 'photoURL', 'sharingPaused', 'createdAt'
         ])
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 1
-        && request.resource.data.displayName.size() <= 60
-        && request.resource.data.username is string
-        && request.resource.data.username.matches('^[a-z0-9_]{3,24}$')
-        && (
-          request.resource.data.photoURL == null
-          || (request.resource.data.photoURL is string && request.resource.data.photoURL.matches('^https://.{1,500}$'))
-        )
-        && request.resource.data.sharingPaused == false
-        && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+        && incoming().sharingPaused == false
+        && isValidUserProfile(incoming())
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == uid;
 
       allow update: if isSelf(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'photoURL', 'sharingPaused', 'updatedAt'
-        ])
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 1
-        && request.resource.data.displayName.size() <= 60
-        && request.resource.data.username == resource.data.username
-        && (
-          request.resource.data.photoURL == null
-          || (request.resource.data.photoURL is string && request.resource.data.photoURL.matches('^https://.{1,500}$'))
-        )
-        && request.resource.data.sharingPaused is bool
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt'])
-          || request.resource.data.updatedAt == request.time);
+        ]);
 
       allow delete: if isSelf(uid)
-        && !existsAfter(/databases/$(database)/documents/usernames/$(resource.data.username));
+        && isValidId(uid)
+        && !existsAfter(/databases/$(database)/documents/usernames/$(existing().username));
     }
 
     match /usernames/{username} {
-      allow get: if signedIn();
+      allow get: if signedIn() && isValidId(username);
       allow list: if false;
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['uid', 'username'])
-        && request.resource.data.keys().hasAll(['uid', 'username'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.username == username
+        && isValidId(username)
+        && username.matches('^[a-z0-9_]{3,24}$')
+        && incoming().keys().hasOnly(['uid', 'username'])
+        && incoming().keys().hasAll(['uid', 'username'])
+        && incoming().uid == request.auth.uid
+        && incoming().username == username
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
       allow update: if false;
-      allow delete: if isSelf(resource.data.uid)
-        && !existsAfter(/databases/$(database)/documents/users/$(resource.data.uid));
+      allow delete: if isSelf(existing().uid)
+        && isValidId(username)
+        && !existsAfter(/databases/$(database)/documents/users/$(existing().uid));
     }
 
     match /connections/{connectionKey} {
-      allow get, list: if signedIn() && resource.data.userIds is list
-        && resource.data.userIds.hasAny([request.auth.uid]);
+      allow get: if signedIn()
+        && isValidId(connectionKey)
+        && (
+          (
+            resource == null
+            && connectionKey.split('__').size() == 2
+            && request.auth.uid in connectionKey.split('__')
+          )
+          || (
+            resource != null
+            && existing().userIds is list
+            && request.auth.uid in existing().userIds
+          )
+        );
+
+      allow list: if signedIn()
+        && request.auth.uid in resource.data.userIds;
 
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['userIds', 'inviteCode', 'createdAt'])
-        && request.resource.data.keys().hasAll(['userIds', 'inviteCode', 'createdAt'])
-        && request.resource.data.userIds is list
-        && request.resource.data.userIds.size() == 2
-        && request.resource.data.userIds[0] < request.resource.data.userIds[1]
-        && request.resource.data.userIds.hasAny([request.auth.uid])
-        && connectionKey == pairId(request.resource.data.userIds[0], request.resource.data.userIds[1])
-        && !hasBlock(request.resource.data.userIds[0], request.resource.data.userIds[1])
-        && request.resource.data.inviteCode is string
-        && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.used == true
-        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.usedBy == request.auth.uid
-        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.usedAt == request.time
-        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.expiresAt > request.time
+        && isValidId(connectionKey)
+        && incoming().keys().hasOnly(['userIds', 'inviteCode', 'createdAt'])
+        && incoming().keys().hasAll(['userIds', 'inviteCode', 'createdAt'])
+        && incoming().userIds is list
+        && incoming().userIds.size() == 2
+        && incoming().userIds[0] is string
+        && incoming().userIds[1] is string
+        && incoming().userIds[0] < incoming().userIds[1]
+        && request.auth.uid in incoming().userIds
+        && connectionKey == pairId(incoming().userIds[0], incoming().userIds[1])
+        && !hasBlock(incoming().userIds[0], incoming().userIds[1])
+        && incoming().inviteCode is string
+        && incoming().inviteCode.size() == 8
+        && incoming().createdAt is timestamp
+        && incoming().createdAt <= request.time
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.used == true
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.usedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.usedAt is timestamp
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.usedAt <= request.time
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.expiresAt > request.time
         && (
-          getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.fromUid
-            == request.resource.data.userIds[0]
-            || getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.fromUid
-              == request.resource.data.userIds[1]
+          getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.fromUid == incoming().userIds[0]
+          || getAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.fromUid == incoming().userIds[1]
         );
 
       allow update: if false;
+
       allow delete: if signedIn()
-        && resource.data.userIds.hasAny([request.auth.uid])
-        && !existsAfter(/databases/$(database)/documents/sharing/$(resource.data.userIds[0] + '__' + resource.data.userIds[1]))
-        && !existsAfter(/databases/$(database)/documents/sharing/$(resource.data.userIds[1] + '__' + resource.data.userIds[0]))
-        && !existsAfter(/databases/$(database)/documents/pings/$(resource.data.userIds[0] + '__' + resource.data.userIds[1]))
-        && !existsAfter(/databases/$(database)/documents/pings/$(resource.data.userIds[1] + '__' + resource.data.userIds[0]));
+        && isValidId(connectionKey)
+        && request.auth.uid in existing().userIds
+        && !existsAfter(/databases/$(database)/documents/sharing/$(existing().userIds[0] + '__' + existing().userIds[1]))
+        && !existsAfter(/databases/$(database)/documents/sharing/$(existing().userIds[1] + '__' + existing().userIds[0]))
+        && !existsAfter(/databases/$(database)/documents/pings/$(existing().userIds[0] + '__' + existing().userIds[1]))
+        && !existsAfter(/databases/$(database)/documents/pings/$(existing().userIds[1] + '__' + existing().userIds[0]));
     }
 
     match /sharing/{shareKey} {
       allow get: if signedIn()
+        && isValidId(shareKey)
         && (
-          resource.data.ownerUid == request.auth.uid
+          (
+            resource == null
+            && shareKey.split('__').size() == 2
+            && (
+              shareKey.split('__')[0] == request.auth.uid
+              || (
+                shareKey.split('__')[1] == request.auth.uid
+                && isConnected(shareKey.split('__')[0], request.auth.uid)
+                && !hasBlock(shareKey.split('__')[0], request.auth.uid)
+              )
+            )
+          )
           || (
-            resource.data.viewerUid == request.auth.uid
-            && isConnected(resource.data.ownerUid, request.auth.uid)
-            && !hasBlock(resource.data.ownerUid, request.auth.uid)
+            resource != null
+            && (
+              existing().ownerUid == request.auth.uid
+              || (
+                existing().viewerUid == request.auth.uid
+                && isConnected(existing().ownerUid, request.auth.uid)
+                && !hasBlock(existing().ownerUid, request.auth.uid)
+              )
+            )
           )
         );
       allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
 
       allow create, update: if signedIn()
-        && shareKey == request.resource.data.ownerUid + '__' + request.resource.data.viewerUid
-        && validShare(request.resource.data.ownerUid, request.resource.data.viewerUid);
+        && isValidId(shareKey)
+        && shareKey == incoming().ownerUid + '__' + incoming().viewerUid
+        && isValidShare(incoming(), incoming().ownerUid, incoming().viewerUid);
 
-      allow delete: if !exists(/databases/$(database)/documents/sharing/$(shareKey))
+      allow delete: if isValidId(shareKey) && (
+        !exists(/databases/$(database)/documents/sharing/$(shareKey))
         || (
           signedIn()
           && (
-            resource.data.ownerUid == request.auth.uid
+            existing().ownerUid == request.auth.uid
             || (
-              resource.data.viewerUid == request.auth.uid
-              && isConnected(resource.data.ownerUid, request.auth.uid)
-              && !existsAfter(/databases/$(database)/documents/connections/$(pairId(resource.data.ownerUid, request.auth.uid)))
+              existing().viewerUid == request.auth.uid
+              && isConnected(existing().ownerUid, request.auth.uid)
+              && !existsAfter(/databases/$(database)/documents/connections/$(pairId(existing().ownerUid, request.auth.uid)))
             )
           )
-        );
+        )
+      );
     }
 
     match /locations/{ownerUid} {
-      allow get: if mayReadLocation(ownerUid, request.auth.uid);
+      allow get: if isValidId(ownerUid) && mayReadLocation(ownerUid, request.auth.uid);
       allow list: if false;
-      allow create, update: if isSelf(ownerUid) && validLocation(request.resource.data);
-      allow delete: if isSelf(ownerUid);
+      allow create, update: if isSelf(ownerUid) && isValidId(ownerUid) && isValidLocation(incoming());
+      allow delete: if isSelf(ownerUid) && isValidId(ownerUid);
     }
 
     match /invites/{code} {
-      allow get: if signedIn();
+      allow get: if signedIn() && isValidId(code);
       allow list: if signedIn() && resource.data.fromUid == request.auth.uid;
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['code', 'fromUid', 'createdAt', 'expiresAt', 'used'])
-        && request.resource.data.keys().hasAll(['code', 'fromUid', 'createdAt', 'expiresAt', 'used'])
         && code.matches('^[A-HJ-NP-Z2-9]{8}$')
-        && request.resource.data.code == code
-        && request.resource.data.fromUid == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt <= request.time + duration.value(24, 'h')
-        && request.resource.data.used == false;
+        && incoming().keys().hasOnly(['code', 'fromUid', 'createdAt', 'expiresAt', 'used'])
+        && incoming().keys().hasAll(['code', 'fromUid', 'createdAt', 'expiresAt', 'used'])
+        && incoming().code == code
+        && incoming().fromUid == request.auth.uid
+        && incoming().createdAt is timestamp
+        && incoming().createdAt <= request.time
+        && incoming().expiresAt is timestamp
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(24, 'h')
+        && incoming().used == false;
 
       allow update: if signedIn()
-        && resource.data.used == false
-        && resource.data.fromUid != request.auth.uid
-        && resource.data.expiresAt > request.time
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy', 'usedAt'])
-        && request.resource.data.used == true
-        && request.resource.data.usedBy == request.auth.uid
-        && request.resource.data.usedAt == request.time
-        && existsAfter(/databases/$(database)/documents/connections/$(pairId(resource.data.fromUid, request.auth.uid)))
-        && getAfter(/databases/$(database)/documents/connections/$(pairId(resource.data.fromUid, request.auth.uid))).data.inviteCode == code
-        && getAfter(/databases/$(database)/documents/connections/$(pairId(resource.data.fromUid, request.auth.uid))).data.userIds.hasAll([resource.data.fromUid, request.auth.uid]);
+        && isValidId(code)
+        && existing().used == false
+        && existing().fromUid != request.auth.uid
+        && existing().expiresAt > request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedBy', 'usedAt'])
+        && incoming().used == true
+        && incoming().usedBy == request.auth.uid
+        && incoming().usedAt is timestamp
+        && incoming().usedAt <= request.time
+        && existsAfter(/databases/$(database)/documents/connections/$(pairId(existing().fromUid, request.auth.uid)))
+        && getAfter(/databases/$(database)/documents/connections/$(pairId(existing().fromUid, request.auth.uid))).data.inviteCode == code
+        && getAfter(/databases/$(database)/documents/connections/$(pairId(existing().fromUid, request.auth.uid))).data.userIds.hasAll([existing().fromUid, request.auth.uid]);
 
-      allow delete: if isSelf(resource.data.fromUid);
+      allow delete: if isSelf(existing().fromUid) && isValidId(code);
     }
 
     match /blocks/{blockKey} {
-      allow get, list: if signedIn() && resource.data.blockerUid == request.auth.uid;
+      allow get: if signedIn()
+        && isValidId(blockKey)
+        && (
+          (
+            resource == null
+            && blockKey.split('__').size() == 2
+            && blockKey.split('__')[0] == request.auth.uid
+          )
+          || (
+            resource != null
+            && existing().blockerUid == request.auth.uid
+          )
+        );
+      allow list: if signedIn() && resource.data.blockerUid == request.auth.uid;
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['blockerUid', 'blockedUid', 'createdAt'])
-        && request.resource.data.keys().hasAll(['blockerUid', 'blockedUid', 'createdAt'])
-        && blockKey == request.resource.data.blockerUid + '__' + request.resource.data.blockedUid
-        && request.resource.data.blockerUid == request.auth.uid
-        && request.resource.data.blockedUid != request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && isConnected(request.auth.uid, request.resource.data.blockedUid);
+        && isValidId(blockKey)
+        && incoming().keys().hasOnly(['blockerUid', 'blockedUid', 'createdAt'])
+        && incoming().keys().hasAll(['blockerUid', 'blockedUid', 'createdAt'])
+        && blockKey == incoming().blockerUid + '__' + incoming().blockedUid
+        && incoming().blockerUid == request.auth.uid
+        && incoming().blockedUid is string
+        && incoming().blockedUid.size() <= 128
+        && incoming().blockedUid != request.auth.uid
+        && incoming().createdAt is timestamp
+        && incoming().createdAt <= request.time
+        && isConnected(request.auth.uid, incoming().blockedUid);
       allow update: if false;
-      allow delete: if isSelf(resource.data.blockerUid);
+      allow delete: if isSelf(existing().blockerUid) && isValidId(blockKey);
     }
 
     match /pings/{pingKey} {
       allow get: if signedIn()
+        && isValidId(pingKey)
         && (
-          resource.data.ownerUid == request.auth.uid
+          (
+            resource == null
+            && pingKey.split('__').size() == 2
+            && (
+              pingKey.split('__')[0] == request.auth.uid
+              || (
+                pingKey.split('__')[1] == request.auth.uid
+                && isConnected(pingKey.split('__')[0], request.auth.uid)
+                && !hasBlock(pingKey.split('__')[0], request.auth.uid)
+              )
+            )
+          )
           || (
-            resource.data.viewerUid == request.auth.uid
-            && resource.data.expiresAt > request.time
-            && isConnected(resource.data.ownerUid, request.auth.uid)
-            && !hasBlock(resource.data.ownerUid, request.auth.uid)
+            resource != null
+            && (
+              existing().ownerUid == request.auth.uid
+              || (
+                existing().viewerUid == request.auth.uid
+                && existing().expiresAt > request.time
+                && isConnected(existing().ownerUid, request.auth.uid)
+                && !hasBlock(existing().ownerUid, request.auth.uid)
+              )
+            )
           )
         );
       allow list: if false;
       allow create, update: if signedIn()
-        && pingKey == request.resource.data.ownerUid + '__' + request.resource.data.viewerUid
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.viewerUid != request.auth.uid
-        && isConnected(request.resource.data.ownerUid, request.resource.data.viewerUid)
-        && !hasBlock(request.resource.data.ownerUid, request.resource.data.viewerUid)
-        && request.resource.data.keys().hasOnly([
-          'ownerUid', 'viewerUid', 'lat', 'lng', 'accuracy', 'speed', 'heading',
-          'battery', 'createdAt', 'expiresAt'
-        ])
-        && request.resource.data.keys().hasAll([
-          'ownerUid', 'viewerUid', 'lat', 'lng', 'accuracy', 'speed', 'heading',
-          'battery', 'createdAt', 'expiresAt'
-        ])
-        && request.resource.data.lat is number
-        && request.resource.data.lat >= -90
-        && request.resource.data.lat <= 90
-        && request.resource.data.lng is number
-        && request.resource.data.lng >= -180
-        && request.resource.data.lng <= 180
-        && request.resource.data.accuracy is number
-        && request.resource.data.accuracy >= 0
-        && (request.resource.data.speed == null || (request.resource.data.speed is number && request.resource.data.speed >= 0))
-        && (request.resource.data.heading == null || (request.resource.data.heading is number && request.resource.data.heading >= 0 && request.resource.data.heading <= 360))
-        && (request.resource.data.battery == null || (request.resource.data.battery is number && request.resource.data.battery >= 0 && request.resource.data.battery <= 1))
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt <= request.time + duration.value(5, 'm');
-      allow delete: if !exists(/databases/$(database)/documents/pings/$(pingKey))
+        && isValidId(pingKey)
+        && isValidPing(incoming(), pingKey)
+        && isConnected(incoming().ownerUid, incoming().viewerUid)
+        && !hasBlock(incoming().ownerUid, incoming().viewerUid);
+      allow delete: if isValidId(pingKey) && (
+        !exists(/databases/$(database)/documents/pings/$(pingKey))
         || (
           signedIn()
           && (
-            resource.data.ownerUid == request.auth.uid
-            || resource.data.viewerUid == request.auth.uid
+            existing().ownerUid == request.auth.uid
+            || existing().viewerUid == request.auth.uid
           )
-        );
+        )
+      );
     }
   }
 }

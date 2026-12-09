@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">HereI\'am</string>
-    <string name="title_activity_main">HereI\'am</string>
-    <string name="package_name">com.hereiam.location</string>
-    <string name="custom_url_scheme">com.hereiam.location</string>
-</resources>

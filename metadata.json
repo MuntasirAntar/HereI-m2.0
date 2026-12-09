@@ -1,0 +1,8 @@
+{
+  "name": "HereI'am",
+  "description": "Private, consent-based location sharing with your trusted circle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,345 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public circle profile and global pause preference for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1 to 60 characters)."
+        },
+        "username": {
+          "type": "string",
+          "description": "Unique lowercase handle matching ^[a-z0-9_]{3,24}$."
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional HTTPS avatar URL or null."
+        },
+        "sharingPaused": {
+          "type": "boolean",
+          "description": "Global pause switch hiding user location immediately."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when profile was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "displayName",
+        "username",
+        "photoURL",
+        "sharingPaused",
+        "createdAt"
+      ]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique username reservation pointing to owning user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "username": {
+          "type": "string",
+          "description": "Reserved lowercase username."
+        }
+      },
+      "required": [
+        "uid",
+        "username"
+      ]
+    },
+    "CircleConnection": {
+      "title": "CircleConnection",
+      "description": "Mutual trusted circle connection created atomically from a single-use invite.",
+      "type": "object",
+      "properties": {
+        "userIds": {
+          "type": "array",
+          "description": "Sorted 2-element array of connected user UIDs."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "8-character invite code redeemed to create this connection."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of connection creation (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userIds",
+        "inviteCode",
+        "createdAt"
+      ]
+    },
+    "ShareSettings": {
+      "title": "ShareSettings",
+      "description": "Per-contact directional location sharing consent from ownerUid to viewerUid.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "UID of the user sharing location."
+        },
+        "viewerUid": {
+          "type": "string",
+          "description": "UID of the connected viewer."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether sharing is enabled."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional expiry timestamp or null for unbounded sharing."
+        },
+        "sos": {
+          "type": "boolean",
+          "description": "Whether this share is an active 1-hour SOS alert."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last consent update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "viewerUid",
+        "enabled",
+        "expiresAt",
+        "sos",
+        "updatedAt"
+      ]
+    },
+    "LiveLocation": {
+      "title": "LiveLocation",
+      "description": "Latest single live coordinates document for an actively sharing user.",
+      "type": "object",
+      "properties": {
+        "lat": {
+          "type": "number",
+          "description": "Latitude in [-90, 90]."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude in [-180, 180]."
+        },
+        "accuracy": {
+          "type": "number",
+          "description": "Horizontal accuracy in meters >= 0."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Optional speed in m/s >= 0 or null."
+        },
+        "heading": {
+          "type": "number",
+          "description": "Optional bearing in [0, 360] or null."
+        },
+        "battery": {
+          "type": "number",
+          "description": "Optional battery fraction in [0, 1] or null."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional TTL expiry or null."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "lat",
+        "lng",
+        "accuracy",
+        "speed",
+        "heading",
+        "battery",
+        "expiresAt",
+        "updatedAt"
+      ]
+    },
+    "CircleInvite": {
+      "title": "CircleInvite",
+      "description": "Single-use 8-character circle invite expiring after 24 hours.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "8-character invite code."
+        },
+        "fromUid": {
+          "type": "string",
+          "description": "Creator UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiry timestamp within 24 hours."
+        },
+        "used": {
+          "type": "boolean",
+          "description": "Whether the invite has been redeemed."
+        },
+        "usedBy": {
+          "type": "string",
+          "description": "UID of redeemer."
+        },
+        "usedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of redemption."
+        }
+      },
+      "required": [
+        "code",
+        "fromUid",
+        "createdAt",
+        "expiresAt",
+        "used"
+      ]
+    },
+    "UserBlock": {
+      "title": "UserBlock",
+      "description": "One-way block record preventing reads, writes, or invites between two users.",
+      "type": "object",
+      "properties": {
+        "blockerUid": {
+          "type": "string",
+          "description": "UID of the user who blocked."
+        },
+        "blockedUid": {
+          "type": "string",
+          "description": "UID of the blocked user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of block creation."
+        }
+      },
+      "required": [
+        "blockerUid",
+        "blockedUid",
+        "createdAt"
+      ]
+    },
+    "LivePing": {
+      "title": "LivePing",
+      "description": "One-time I'm here check-in ping expiring in 5 minutes.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Sender UID."
+        },
+        "viewerUid": {
+          "type": "string",
+          "description": "Recipient UID."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude in [-90, 90]."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude in [-180, 180]."
+        },
+        "accuracy": {
+          "type": "number",
+          "description": "Accuracy in meters >= 0."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Optional speed or null."
+        },
+        "heading": {
+          "type": "number",
+          "description": "Optional heading or null."
+        },
+        "battery": {
+          "type": "number",
+          "description": "Optional battery fraction or null."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiry timestamp up to 5 minutes ahead."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "viewerUid",
+        "lat",
+        "lng",
+        "accuracy",
+        "speed",
+        "heading",
+        "battery",
+        "createdAt",
+        "expiresAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles readable only by self or connected unblocked contacts."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Username uniqueness reservation documents."
+    },
+    "/connections/{connectionKey}": {
+      "schema": { "$ref": "#/entities/CircleConnection" },
+      "description": "Mutual trusted circle connections keyed by sorted UID pair."
+    },
+    "/sharing/{shareKey}": {
+      "schema": { "$ref": "#/entities/ShareSettings" },
+      "description": "Directional location sharing consent keyed by ownerUid__viewerUid."
+    },
+    "/locations/{ownerUid}": {
+      "schema": { "$ref": "#/entities/LiveLocation" },
+      "description": "Latest live location per user while actively sharing."
+    },
+    "/invites/{code}": {
+      "schema": { "$ref": "#/entities/CircleInvite" },
+      "description": "Single-use 8-character invite codes."
+    },
+    "/blocks/{blockKey}": {
+      "schema": { "$ref": "#/entities/UserBlock" },
+      "description": "One-way block records keyed by blockerUid__blockedUid."
+    },
+    "/pings/{pingKey}": {
+      "schema": { "$ref": "#/entities/LivePing" },
+      "description": "One-time 5-minute check-in pings keyed by ownerUid__viewerUid."
+    }
+  }
+}

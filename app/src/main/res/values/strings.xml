@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HereI\'am</string>
+    <string name="brand_tagline">Find. Connect. Stay Close.</string>
+    <string name="welcome_footer">Stay connected with the people you love.\nNothing is shared until you choose.</string>
+    <string name="continue_with_google">Continue with Google</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_invite">Invite</string>
+    <string name="nav_friends">Friends</string>
+    <string name="nav_profile">Profile</string>
+    <string name="my_loved_ones">My Loved Ones</string>
+    <string name="see_all">See All</string>
+    <string name="search_people_hint">Search people…</string>
+    <string name="sos_label">SOS</string>
+    <string name="offline_banner">Offline. Live location updates may be delayed.</string>
+    <string name="privacy_title">Privacy, your way</string>
+    <string name="circle_title">Your circle</string>
+    <string name="invite_title">Connect with someone</string>
+    <string name="settings_title">Your settings</string>
+</resources>
