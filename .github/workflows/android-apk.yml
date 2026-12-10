@@ -22,11 +22,30 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
 
+      - name: Restore google-services.json if provided via GitHub Secrets
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            else
+              echo "::error::app/google-services.json is missing. Add a GitHub Actions secret named GOOGLE_SERVICES_JSON (containing the contents of app/google-services.json) in Repo Settings -> Secrets and variables -> Actions, or commit app/google-services.json."
+              exit 1
+            fi
+          fi
+
       - name: Decode shared debug keystore
         run: |
-          if [ -f debug.keystore.base64 ]; then
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 --decode debug.keystore.base64 > debug.keystore
           fi
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
